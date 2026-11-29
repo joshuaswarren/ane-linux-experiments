@@ -1,0 +1,9 @@
+r0 3072 MiB (iova class 4096 MiB) ok
+r0 3328 MiB (iova class 4096 MiB) ok
+r0 3480 MiB (iova class 4096 MiB) ok
+r0 3548 MiB (iova class 4096 MiB) ok
+r0 3584 MiB (iova class 4096 MiB) fail (No space left on device)
+r0 largest=3548 MiB
+bo_pool_bytes 0 -> 0
+PROBE DONE largest=3548 MiB net-delta=0
+7.3.0-2-20261110.1-lab-ARCH

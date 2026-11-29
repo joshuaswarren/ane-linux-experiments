@@ -1,0 +1,9 @@
+r0 4032 MiB (iova class 4096 MiB) ok
+r0 4080 MiB (iova class 4096 MiB) ok
+r0 4092 MiB (iova class 4096 MiB) ok
+r0 4095 MiB (iova class 4096 MiB) ok
+r0 4096 MiB (iova class 4096 MiB) fail (No space left on device)
+r0 4160 MiB (iova class 8192 MiB) fail (File exists)
+r0 largest=4095 MiB
+bo_pool_bytes 0 -> 0
+PROBE DONE largest=4095 MiB net-delta=0
