@@ -172,7 +172,7 @@ Notes:
 Nothing in this table is done until every performance cell reads
 >=1.00x macOS throughput and <=1.00x latency.
 
-## jwm1 same-protocol paired GPU cells (2026-09-28)
+## m1-host same-protocol paired GPU cells (2026-09-28)
 
 The Qwen decode/prefill rows above compare a later Linux stack with the 2026-09-23 macOS
 denominators (10 prompts x 32 tokens, one 512-token prefill), which is not the protocol the newer Linux cells use.
@@ -195,11 +195,11 @@ q/k `rms_norm_scaled` routing shipped (bit-identical, decode +2.0%); dependency-
 gated-norm fusion fixed from 36% to ~1e-5 deviation but still not bit-identical, so not shipped; 64-row qmm coopmat tile 0.939x and
 wider K step 0.897x/0.880x on prefill-512 (both bit-identical, both slower; not shipped). No cell reached 1.00x.
 
-Update 2026-09-29 (`receipts/2026-09-29-jwm1-deployed-stack-cells`): the live jwm1 stack now runs mlx-omarchy main 560a64424 plus the shipped mlx-lm patches and soundfile
+Update 2026-09-29 (`receipts/2026-09-29-jwm1-deployed-stack-cells`): the live m1-host stack now runs mlx-omarchy main 560a64424 plus the shipped mlx-lm patches and soundfile
 (pins unchanged). Same-protocol Linux/macOS: prefill 0.716 / 0.715 / 0.703 (512 / 1024 / 2048), decode 0.823 / 0.809 / 0.789 (64 / 128 / 256), TTFT 1.54x latency,
 Parakeet fixture ~0.82 at macOS's 'inference' boundary. Still no cell at 1.00x.
 
-Update 2026-09-29 (later, same receipt): bit-exact fused gated norm shipped and wheel 1daa1ad5d deployed on jwm1 (all pins unchanged): prefill 0.742 / 0.741 / 0.732,
+Update 2026-09-29 (later, same receipt): bit-exact fused gated norm shipped and wheel 1daa1ad5d deployed on m1-host (all pins unchanged): prefill 0.742 / 0.741 / 0.732,
 decode 0.824 / 0.828 / 0.808, TTFT 1.57x latency, Parakeet warm pipeline ~0.70 incl. decoder_load. Still no cell at 1.00x.
 
 ## Qwen reference workflow
