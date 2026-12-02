@@ -138,8 +138,7 @@ int main(int argc, char** argv) {
       note_anns.push_back(last_annotation);
     } else if (cmd == 8) {
       last_annotation = pos;
-    } else if (cmd == 4) {
-      if (len < 12 || le32(b.data(), pos + 8) != 4) continue;
+    } else if (cmd == 4 && len >= 12 && le32(b.data(), pos + 8) == 4) {
       program = pos;
       have_program = true;
     } else if (cmd == 2) {

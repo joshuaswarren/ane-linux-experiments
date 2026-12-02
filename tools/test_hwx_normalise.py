@@ -67,6 +67,11 @@ def program():
     return command(4, u32(4) + b"\0" * (0x8A0 - 12))
 
 
+def tensor():
+    """A kind-3 tensor descriptor, which every compiled program carries."""
+    return command(4, u32(3) + b"\0" * (0x48 - 12))
+
+
 def symtab_cmd(symoff, nsyms, stroff, strsize):
     return command(2, u32(symoff) + u32(nsyms) + u32(stroff) + u32(strsize))
 
@@ -85,25 +90,27 @@ def container(subtype, cmds, text_bytes=b"\0" * 32, syms=b"", strtab=b"\0"):
     return header + b"".join(cmds) + text_bytes + syms + strtab, offs
 
 
-def valid_cmds(surfaces=2, with_symtab=True):
+def valid_cmds(surfaces=2, with_symtab=True, tensors=0):
     """Minimal command set the normaliser accepts: __text segment, N surface
-    segments, kernel, annotation+note pair, 0x8a0 program, symtab."""
+    segments, kernel, annotation+note pair, 0x8a0 program, `tensors` tensor
+    descriptors, symtab."""
     cmds = [segment("__TEXT", 0x10000, [("__text", 0, 32)])]
     for i in range(surfaces):
         cmds.append(segment("__FVMLIB", 0x200000 + i * 0x1000))
     cmds.append(segment("__KERN_0", 0x30000))
     cmds += [annotation(b"version"), note(b"rtv=1"), program()]
+    cmds += [tensor() for _ in range(tensors)]
     if with_symtab:
         cmds.append(symtab_cmd(0, 2, 0, 8))
     return cmds
 
 
-def valid_file(subtype=H17, surfaces=2):
+def valid_file(subtype=H17, surfaces=2, tensors=0):
     """Fully wired valid container; symtab/__text fields point at the data
     region. Returns (bytes, command offsets, field offsets)."""
     syms = symbol(1, 0x0E, 1) + symbol(0, 0x66, 0)  # section sym + stab
     strtab = b"\0__text\0"
-    cmds = valid_cmds(surfaces)
+    cmds = valid_cmds(surfaces, tensors=tensors)
     _, offs = container(subtype, cmds, syms=syms, strtab=strtab)
     cmds[0] = segment("__TEXT", 0x10000, [("__text", offs["text_data_off"], 32)])
     cmds[-1] = symtab_cmd(offs["symoff"], 2, offs["stroff"], len(strtab))
@@ -314,6 +321,23 @@ def test_normalises_h17(norm_bin, tmp_path):
     assert field(out, sym + 12) == 1                         # stab dropped
     assert out[offs["symoff"] + 16:offs["symoff"] + 32] == b"\0" * 16
     assert re.search(r"1 note command\(s\) removed, 1 symbols kept", r.stdout)
+
+
+def test_symtab_after_tensor_descriptors(norm_bin, tmp_path):
+    """mil-hwx-compiler writes the tensor descriptors (cmd 4, kind 3) after the
+    program and the symtab last. Each non-program command must still advance
+    the walk, or the symtab is never reached."""
+    b, pos, offs = valid_file(tensors=2)
+    p = tmp_path / "tensors.hwx"
+    p.write_bytes(b)
+    r = run_norm(norm_bin, p)
+    assert r.returncode == 0, r.stderr
+    out = p.read_bytes()
+    assert field(out, pos[0] + 68) == 0                      # __TEXT flags
+    assert field(out, offs["text_data_off"]) == 0            # H17 prologue
+    assert field(out, pos[6] + 0x880) == 0x461C4000          # program trailer
+    assert field(out, pos[9] + 12) == 1                      # stab dropped
+    assert field(out, pos[7] + 8) == 3                       # tensor untouched
 
 
 def test_normalises_h16_prologue_word(norm_bin, tmp_path):
