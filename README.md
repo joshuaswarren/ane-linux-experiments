@@ -21,27 +21,44 @@ Part of the Omarchy on Apple Silicon ecosystem:
 - Platform upstream: [omarchy-mac](https://github.com/omacom/omarchy-mac) — Omarchy on Apple Silicon Macs.
 
 This repository tests the Apple Neural Engine on Linux.
-The target is an M1 MacBook Pro with Omarchy and the Asahi kernel.
+The target is an M1 MacBook Pro with Omarchy and the aurora kernel.
 The scripts compare ANE output with numpy on real hardware.
 
 The latest results are in the [Linux ANE article](https://joshuawarren.com/blog/ane-linux-crossover/).
 Every headline number has a matching receipt in `receipts/`.
 
-## Current status
+## Current parity (2026-12-02)
 
-**2026-09-25 (evening fold):** m1-host (T8103) is recertified on the fresh
-Arch boot. The Qwen ANE staged-decode cell passes (decode 1.49x macOS,
-TTFT 0.84x, e2e 0.69x; prefill-512 1.223x — see the parity matrix), the
-Parakeet golden contract is bit-exact on the installed ane module
-(`receipts/2026-09-25-jwm1-parakeet-golden-rerun` on a9a5f60;
-`receipts/2026-09-25-jwm1-kernels2-clean` verifies 5ecff86 installed and
-loaded), and the GPU Qwen pins hold (dbf704971617fdfc / bc519c03c4ef5fd1).
-The m1max-host ANE encoder runs 440.7 ms under the resident ANE worker and
-the whole Parakeet pipeline dropped 1825 -> 892.9 ms
-(`receipts/2026-09-25-jw16-levers6/artifacts/part2/RESULTS.md`). m2-host
-(T6021) is still not live-inference-qualified; the 09-25 early-release dry
-image fell to recoveryOS and both fallbacks held
-(`receipts/2026-09-25-m2-early-release`).
+The newest paired Linux and macOS cells on the same Mac. The ratio is the share
+of macOS speed: Linux/macOS for rates and macOS/Linux for times, so 1.00x is
+parity and higher is faster on Linux. Each row names the Linux stack it ran on.
+The dated sections further down are the earlier history of these cells.
+
+| Mac | Cell | Linux | macOS | Ratio | Linux stack | Measured | Receipt |
+|---|---|---:|---:|---:|---|---|---|
+| 13-inch M1 MacBook Pro | GPU, Qwen3.8-2B 4-bit decode, ctx 512 | 52.31 tok/s | 49.06 tok/s | 1.066x | Mesa `53ad9af196f5`, wheel `+d56f6af03` | 2026-11-27 | [omarchy-mlx parity card](https://github.com/joshuaswarren/omarchy-mlx#how-close-to-macos) (`#1138`) |
+| 13-inch M1 MacBook Pro | GPU, Qwen3.8-2B 4-bit prefill, ctx 512 | 517.58 tok/s | 347.33 tok/s | 1.490x | Mesa `53ad9af196f5`, wheel `+d56f6af03` | 2026-11-27 | same card (`#1138`) |
+| 16-inch M1 Max MacBook Pro | GPU, Qwen3-4B 4-bit decode, ctx 512, shipped kernel | 98.51 tok/s | 104.53 tok/s | 0.942x | Mesa `53ad9af196f5` | 2026-11-27 | same card (`#1203`) |
+| 16-inch M1 Max MacBook Pro | same cell, PMP memory DVFS on | 107.16 tok/s | 104.53 tok/s | 1.025x | Mesa `53ad9af196f5`, wheel `+3603d8b07`, `apple_pmp` on | 2026-11-27 | same card (`#1117`) |
+| 14-inch M2 Max MacBook Pro | GPU, Qwen3.8-2B 4-bit decode, ctx 512 | 215.41 tok/s | 212.82 tok/s | 1.012x | Mesa `53ad9af196f5`, wheel `+3603d8b07` | 2026-11-27 | same card (`#1101`) |
+| 14-inch M2 Max MacBook Pro | GPU, Qwen3-4B 4-bit decode, 23-token prompt | 91.15 tok/s | 122.79 tok/s | 0.742x | packaged mlx-omarchy `+9f222b2f`, kernel 7.3.0-2 lab build | 2026-11-29 | `receipts/2026-11-29-m2-macos-4b-decode-pair.md` |
+| 13-inch M1 MacBook Pro | ANE, whole Parakeet encoder | 137.914 ms | 111.56 ms | 0.809x | kernel 7.1.12-2-12.6-sep in-tree `ane` module | 2026-10-11 | `receipts/2026-10-11-m1-macos-parakeet-paired` |
+| 16-inch M1 Max MacBook Pro | ANE, whole Parakeet encoder, clock level 5 | 199.04 ms | 137.39 ms | 0.690x | omarchy-ane level 5 build (released in 0.5.7) | 2026-10-30 | omarchy-ane [level 5 receipt](https://github.com/joshuaswarren/omarchy-ane/blob/main/receipts/2026-10-30-ane-level5-soak/README.md), [macOS pair](https://github.com/joshuaswarren/omarchy-ane/blob/main/docs/parakeet-encoder-pairs.md) |
+| 13-inch M1 MacBook Pro | Parakeet, mel + encoder + TDT stage sum, fixture clip | 252.2 ms | 268.5 ms | 1.065x | mlx-omarchy `2c08e72dd`, kernel 7.1.13-3-2 | 2026-10-02 | `receipts/2026-10-02-jwm1-parakeet-tdt-h142-h143` |
+| 16-inch M1 Max MacBook Pro | Parakeet, warm total, 10.4 s fixture | about 795 ms | 261 ms | 0.328x | mlx-omarchy `rw10` wheel, Honeykrisp `poll9d949d4` | 2026-09-29 | `receipts/2026-09-29-m1max-parity-table` |
+
+- The GPU card rows have greedy output equal to macOS. On the 23-token M2 Max
+  pair the greedy token streams are also bit-identical across the two systems.
+- On the 13-inch, the stage sum passes on four of five clips. The 1 s clip
+  with no tokens is still a loss (180.6 ms against 171.5 ms, 0.950x).
+- The 16-inch Parakeet row predates the ANE clock level 5 change. It has no
+  newer paired run.
+- The 13-inch Qwen ANE staged-decode cells (decode 1.49x, TTFT 0.84x, e2e
+  0.69x on omarchy-ane `5ecff86`, 2026-09-25) have no newer run. They stay in
+  the matrix below.
+- The 14-inch M2 Max ANE and Parakeet cells have no Linux run yet.
+
+## Device state
 
 T8103 (M1) has a bound ANE (historical, prior Linux boots). Persistence is a systemd unit that binds the device at boot. Schema-4 add-mul, tiny select, 1x1 conv, and `(1,256,128)` and `(32,256,128)` linear are exact fp16. The exported add family is exact too: re-exported 1x512 and 1x896 both returned exact, status 0, on 2026-09-14 (`receipts/2026-09-14-1x896-export-fix.json`). The earlier 1x896 `-110` was a converter defect chain, fixed on main: hardcoded td_size over-fetching the task (`8e89936`), the task record left unmasked (`a29a395`), the coefficient stream read from byte 0 of the weight blob instead of its declared payload offset, and the nchw header stamped at the 64-byte-padded convention instead of the task's own tile-DMA geometry (`52a3211`). The exported family's task puts its source on channel 4 and its destination on channel 5, the reverse of libane's positional layout, so it needs the derived-channel libane from omarchy-ane `ane-parity` `20d24ad` (`receipts/2026-09-14-1x896-channel-polarity.json`); that commit is not on omarchy-ane `main`.
 
@@ -54,7 +71,7 @@ Older Qwen speed and parity numbers are in `receipts/` and [crossover results](d
 ## Qwen3.8 MLX decode and prefill matrix (2026-09-21)
 
 Measured Qwen3.8 decode and prefill rates on Apple M-series laptops with the
-mlx runtime: Apple Metal on macOS and the omarchy Vulkan backend on Asahi
+mlx runtime: Apple Metal on macOS and the omarchy Vulkan backend on Omarchy
 Linux. Same physical SoC is paired across both operating systems where a
 switch was possible. Numbers are greedy (temperature 0) with a fixed
 100-prompt corpus, 32 generated tokens, warmup runs, then measured repeats;
@@ -70,10 +87,10 @@ re-run with the corrected metadata harness; the run script is
 
 | Hardware | OS | Model | Backend | Prefill (tok/s, median) | Decode (tok/s, median) |
 |---|---|---|---|---|---|
-| M1, 8 GB | Omarchy (Asahi) | Qwen3.8-2B 4-bit | mlx omarchy Vulkan | 17.8 (preliminary) | 18.4 (preliminary) |
-| M1 Max, 64 GB | Omarchy (Asahi) | Qwen3.8-2B 4-bit | mlx omarchy Vulkan (adapter: Apple M1 Max G13C) | 36.6 (52.6 pure 512, single-run) | 34.2 |
-| M2 Max | Omarchy (Asahi) | Qwen3.8-2B 4-bit | mlx omarchy Vulkan (adapter: Apple M2 Max G14C) | 47.2 (75.8 pure 512, single-run) | 45.0 |
-| M1 Max, 64 GB | Omarchy (Asahi) | Qwen3.8-27B Q4_K_M | llama.cpp Vulkan (production server) | n/a (TTFT 2.3 s median) | 7.2 |
+| M1, 8 GB | Omarchy | Qwen3.8-2B 4-bit | mlx omarchy Vulkan | 17.8 (preliminary) | 18.4 (preliminary) |
+| M1 Max, 64 GB | Omarchy | Qwen3.8-2B 4-bit | mlx omarchy Vulkan (adapter: Apple M1 Max G13C) | 36.6 (52.6 pure 512, single-run) | 34.2 |
+| M2 Max | Omarchy | Qwen3.8-2B 4-bit | mlx omarchy Vulkan (adapter: Apple M2 Max G14C) | 47.2 (75.8 pure 512, single-run) | 45.0 |
+| M1 Max, 64 GB | Omarchy | Qwen3.8-27B Q4_K_M | llama.cpp Vulkan (production server) | n/a (TTFT 2.3 s median) | 7.2 |
 
 Notes and honesty rules for this table:
 
