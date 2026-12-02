@@ -293,23 +293,25 @@ class Btrfs:
     def read_file(self, tree_logical, ino, size=None, tail=None):
         size = size or self.inode(tree_logical, ino)[0]
         start = 0 if tail is None else max(0, size - tail)
-        buf = {}
+        # zero-filled: holes (no extent, or disk_bytenr 0) read as zeros
+        out = bytearray(size - start)
         for foff, ex in self.extents(tree_logical, ino):
             if ex[0] == "inline":
-                data = ex[1]
-                comp = ex[2]
+                data, comp = ex[1], ex[2]
                 end = foff + len(data)
             else:
                 _, bytenr, dnum, xoff, num, comp = ex
-                data = self.read_logical(bytenr, dnum)[xoff:xoff + num]
                 end = foff + num
-            if end <= start or comp != 0:
-                if comp != 0:
-                    raise RuntimeError(f"compressed extent at {foff} (comp={comp})")
+            if comp != 0:
+                raise RuntimeError(f"compressed extent at {foff} (comp={comp})")
+            if end <= start or (ex[0] != "inline" and bytenr == 0):
                 continue
-            buf[max(foff, start)] = data[max(0, start - foff):]
-        out = b"".join(buf.get(o, b"") for o in sorted(buf))
-        return out[: size - start]
+            if ex[0] != "inline":
+                data = self.read_logical(bytenr, dnum)[xoff:xoff + num]
+            pos = max(foff, start) - start
+            chunk = data[max(0, start - foff):][: max(0, len(out) - pos)]
+            out[pos:pos + len(chunk)] = chunk
+        return bytes(out)
 
     def list_dir(self, tree_logical, ino):
         out = []
