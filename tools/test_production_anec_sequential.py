@@ -1,5 +1,6 @@
 import argparse
 import hashlib
+import io
 import importlib.util
 import tempfile
 import unittest
@@ -172,6 +173,74 @@ class ChainValidationTests(unittest.TestCase):
         self.assertEqual(args.expect_sha256, ["a" * 64, "b" * 64])
         self.assertEqual(args.save_state, Path("state-13.bin"))
         self.assertEqual(args.dump_output, Path("out-11.bin"))
+
+
+class SingleArtifactSubmitTests(unittest.TestCase):
+    """The diagnostics path must submit on the queue --qid names."""
+
+    class Stop(Exception):
+        pass
+
+    def submitted_pad(self, argv_tail):
+        class Buffer:
+            def __init__(self, size):
+                self.map = io.BytesIO(bytes(size))
+                self.bo = argparse.Namespace(handle=1)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def write(self, data):
+                self.map.seek(0)
+                self.map.write(data)
+
+        class Device:
+            def __init__(self, qid=None):
+                self.fd = -1
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def buffer(self, size):
+                return Buffer(size)
+
+        class Submit:
+            def __init__(self, **fields):
+                self.__dict__.update(fields)
+                self.handles = [0] * 32
+
+        runtime = argparse.Namespace(Device=Device, Submit=Submit, IOCTL_SUBMIT=0)
+        submitted = []
+
+        def stop_at_submit(fd, request, arg):
+            submitted.append(arg.pad)
+            raise self.Stop
+
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact = write_artifact(Path(tmp), "chunk-13.anec")
+            with artifact.open("ab") as stream:
+                stream.write(bytes(0x2000))
+            argv = ["prog", str(artifact), *argv_tail]
+            with mock.patch("sys.argv", argv), \
+                    mock.patch.object(MODULE, "load_module", side_effect=[PROBE, runtime]), \
+                    mock.patch.object(PROBE, "task_bases", return_value=[0, 0x300]), \
+                    mock.patch.object(PROBE, "build_bootstrap", return_value=bytes(0x274)), \
+                    mock.patch.object(MODULE, "ioctl", side_effect=stop_at_submit), \
+                    self.assertRaises(self.Stop):
+                MODULE.main()
+        return submitted[0]
+
+    def test_qid_selects_the_submission_queue(self):
+        self.assertEqual(self.submitted_pad(["--qid", "3"]), PROBE.submission_pad(3))
+
+    def test_default_queue_stays_queue_1(self):
+        self.assertEqual(self.submitted_pad([]), PROBE.submission_pad(1))
 
 
 if __name__ == "__main__":
