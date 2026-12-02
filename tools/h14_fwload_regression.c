@@ -87,7 +87,7 @@ int main(int argc, char **argv)
 	size_t len;
 	u8 *blob, sha[32], actual[32];
 	u8 *mut;
-	struct ane_fw_seg segs[8];
+	struct ane_fw_seg segs[ANE_FW_NSEGS];
 	u64 entry;
 	const char *reason = NULL;
 	u32 off, i;
