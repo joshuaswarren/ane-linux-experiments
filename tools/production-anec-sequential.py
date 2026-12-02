@@ -193,7 +193,9 @@ def main():
         stream.fileno(), 0, access=mmap.ACCESS_READ
     ) as data, ExitStack() as stack:
         bases = probe.task_bases(data, probe.HEADER_SIZE, task_stream_size)
-        device = stack.enter_context(runtime.Device(qid=None))
+        # Diagnostics have always submitted on queue 1 when --qid is absent.
+        qid = 1 if args.qid is None else args.qid
+        device = stack.enter_context(runtime.Device(qid=qid))
         command = stack.enter_context(device.buffer(content_size))
         probe.copy_content(data, probe.HEADER_SIZE, content_size, command.map)
         source = stack.enter_context(device.buffer(source_size))
@@ -224,7 +226,7 @@ def main():
                 td_count=1,
                 td_size=td_size,
                 btsp_handle=btsp.bo.handle,
-                pad=0x81,
+                pad=probe.submission_pad(qid),
             )
             request.handles[0] = command.bo.handle
             if workspace is not None:
