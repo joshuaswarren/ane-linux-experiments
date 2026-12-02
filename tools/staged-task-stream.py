@@ -34,14 +34,20 @@ def walk_chain(content, tsk_size, td_count):
 
 
 def parse_task(content, base, bound):
-    """Parse one task's records; returns (records, end, terminated, truncated)."""
+    """Parse one task's records; returns (records, end, terminated, truncated).
+
+    bound is the absolute offset the task may not cross (the next task's
+    base); end and record offsets are relative to base.
+    """
+    assert bound > base, f"task at {base:#x}: bound {bound:#x} is not past its base"
+    limit = min(bound, len(content)) - base
     head = struct.unpack_from("<I", content, base)[0]
     pos = H13_HEADER_SIZE + extra_words(head)
     records = []
     end = pos
     terminated = False
     truncated = False
-    while base + pos + 4 <= len(content) and pos + 4 <= bound:
+    while pos + 4 <= limit:
         word = struct.unpack_from("<I", content, base + pos)[0]
         if not word:
             end = pos
@@ -50,7 +56,7 @@ def parse_task(content, base, bound):
         register = word & 0x3FFFFFF
         count = (word >> 26) + 1
         pos += 4
-        if pos + 4 * count > bound or base + pos + 4 * count > len(content):
+        if pos + 4 * count > limit:
             truncated = True
             break
         values = struct.unpack_from(f"<{count}I", content, base + pos)
@@ -61,22 +67,28 @@ def parse_task(content, base, bound):
 
 
 def parse_stream(content, td_count):
-    """Parse and ASSERT the full task stream. Returns the task list."""
+    """Parse and ASSERT the full task stream. Returns the task list.
+
+    A task ends where the next task in memory starts; links may point
+    backward, so chain order does not give the bound.
+    """
     bases = walk_chain(content, len(content), td_count)
     assert len(bases) == td_count, \
         f"chain reached {len(bases)} tasks, header declares {td_count}"
+    ordered = sorted(bases)
+    bounds = dict(zip(ordered, ordered[1:] + [len(content)]))
     tasks = []
-    for i, base in enumerate(bases):
-        bound = bases[i + 1] if i + 1 < len(bases) else len(content)
+    for base in bases:
+        bound = bounds[base]
         records, end, terminated, truncated = parse_task(
             content, base, bound)
         assert not truncated, f"task at {base:#x}: record walk truncated"
-        assert terminated or end >= bound, \
+        assert terminated or base + end >= bound, \
             f"task at {base:#x}: no zero terminator and bound-terminated is short"
         assert end >= H13_HEADER_SIZE, \
             f"task at {base:#x}: records end inside the header"
         tasks.append({
-            "base": base, "records": records, "end": end,
+            "base": base, "bound": bound, "records": records, "end": end,
             "terminated": terminated,
         })
     return tasks
@@ -89,14 +101,11 @@ def zero_gaps(content, td_count):
     invariant violation, leaving the input untouched.
     """
     tasks = parse_stream(bytes(content), td_count)
-    bases = sorted(t["base"] for t in tasks)
-    bounds = {b: (bases[i + 1] if i + 1 < len(bases) else len(content))
-              for i, b in enumerate(bases)}
     mutated = bytearray(content)
     for task in tasks:
         base = task["base"]
         end = base + task["end"]
-        limit = bounds[base]
+        limit = task["bound"]
         mutated[end:limit] = bytes(limit - end)
     # post-mutation assertions
     after = parse_stream(bytes(mutated), td_count)
@@ -160,8 +169,6 @@ def normalize_stride(content, chain, stride):
         old_td = content[old_base:old_base + len(body)]
         new_base = i * stride
         new_td = new[new_base:new_base + len(body)]
-        if old_base + 0x1C + 4 <= len(old_td):
-            assert old_td[0x1C:0x20] != new_td[0x1C:0x20] or True
         mask = bytearray(old_td)
         if len(mask) >= 0x20:
             mask[0x1C:0x20] = new_td[0x1C:0x20]
