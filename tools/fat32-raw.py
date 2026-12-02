@@ -62,15 +62,22 @@ class Fat32:
             e = data[i:i + 32]
             if e[0] == 0:
                 break
-            if e[0] == 0xE5 or e[11] == 0x0F:
-                if e[11] == 0x0F and e[0] != 0xE5:
-                    part = e[1:11] + e[14:26] + e[28:32]
-                    lfn.append(part.decode("utf-16le").split("\uffff")[0].split("\x00")[0])
+            if e[0] == 0xE5:
+                lfn = []
+                continue
+            if e[11] == 0x0F:
+                part = e[1:11] + e[14:26] + e[28:32]
+                lfn.append((e[13], part.decode("utf-16le").split("\uffff")[0].split("\x00")[0]))
                 continue
             name = e[0:8].decode("ascii", "replace").rstrip()
             ext = e[8:11].decode("ascii", "replace").rstrip()
             short = name + ("." + ext if ext else "")
-            longname = "".join(reversed(lfn)) if lfn else None
+            total = 0
+            for byte in e[0:11]:
+                total = (((total & 1) << 7) + (total >> 1) + byte) & 0xFF
+            # a long name belongs to this entry only if every part carries its checksum
+            longname = "".join(p for _, p in reversed(lfn)) \
+                if lfn and all(c == total for c, _ in lfn) else None
             lfn = []
             attr = e[11]
             clus_hi, clus_lo = struct.unpack_from("<H", e, 20)[0], struct.unpack_from("<H", e, 26)[0]
