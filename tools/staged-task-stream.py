@@ -34,14 +34,19 @@ def walk_chain(content, tsk_size, td_count):
 
 
 def parse_task(content, base, bound):
-    """Parse one task's records; returns (records, end, terminated, truncated)."""
+    """Parse one task's records; returns (records, end, terminated, truncated).
+
+    bound is the absolute offset the task may not cross (the next task's
+    base); end and record offsets are relative to base.
+    """
+    limit = min(bound, len(content)) - base
     head = struct.unpack_from("<I", content, base)[0]
     pos = H13_HEADER_SIZE + extra_words(head)
     records = []
     end = pos
     terminated = False
     truncated = False
-    while base + pos + 4 <= len(content) and pos + 4 <= bound:
+    while pos + 4 <= limit:
         word = struct.unpack_from("<I", content, base + pos)[0]
         if not word:
             end = pos
@@ -50,7 +55,7 @@ def parse_task(content, base, bound):
         register = word & 0x3FFFFFF
         count = (word >> 26) + 1
         pos += 4
-        if pos + 4 * count > bound or base + pos + 4 * count > len(content):
+        if pos + 4 * count > limit:
             truncated = True
             break
         values = struct.unpack_from(f"<{count}I", content, base + pos)
@@ -71,7 +76,7 @@ def parse_stream(content, td_count):
         records, end, terminated, truncated = parse_task(
             content, base, bound)
         assert not truncated, f"task at {base:#x}: record walk truncated"
-        assert terminated or end >= bound, \
+        assert terminated or base + end >= bound, \
             f"task at {base:#x}: no zero terminator and bound-terminated is short"
         assert end >= H13_HEADER_SIZE, \
             f"task at {base:#x}: records end inside the header"
@@ -160,8 +165,6 @@ def normalize_stride(content, chain, stride):
         old_td = content[old_base:old_base + len(body)]
         new_base = i * stride
         new_td = new[new_base:new_base + len(body)]
-        if old_base + 0x1C + 4 <= len(old_td):
-            assert old_td[0x1C:0x20] != new_td[0x1C:0x20] or True
         mask = bytearray(old_td)
         if len(mask) >= 0x20:
             mask[0x1C:0x20] = new_td[0x1C:0x20]
