@@ -60,7 +60,7 @@ ane_fw_validate_blob(const u8 *blob, size_t size,
 		     const char **reason)
 {
 	u32 magic, cputype, filetype, ncmds, sizeofcmds, flags;
-	u32 off, i, nsegs = 0;
+	u32 off, i, nsegs = 0, seen = 0;
 	u64 entry = (u64)~0ULL;
 
 	if (size != ANE_FW_BLOB_SIZE) {
@@ -107,9 +107,17 @@ ane_fw_validate_blob(const u8 *blob, size_t size,
 		}
 		cmd = get_unaligned_le32(blob + off);
 		cmdsize = get_unaligned_le32(blob + off + 4);
-		if (cmdsize < 8 || off + cmdsize > 32 + sizeofcmds ||
-		    off + cmdsize > size) {
+		/* subtract: off + cmdsize wraps for cmdsize near 2^32 */
+		if (cmdsize < 8 || cmdsize > 32 + sizeofcmds - off ||
+		    cmdsize > size - off) {
 			*reason = "cmdsize out of bounds";
+			return -1;
+		}
+
+		/* sizeof(struct segment_command_64): the fields read
+		 * below must lie inside this command */
+		if (cmd == LC_SEGMENT_64 && cmdsize < 72) {
+			*reason = "segment command too small";
 			return -1;
 		}
 
@@ -135,17 +143,18 @@ ane_fw_validate_blob(const u8 *blob, size_t size,
 				    fileoff == ane_fw_expected_segs[k].fileoff &&
 				    filesize == ane_fw_expected_segs[k].filesize &&
 				    !memcmp(sname, ane_fw_expected_segs[k].name,
-					    16)) {
-					if (segs_out)
-						segs_out[nsegs] =
-							ane_fw_expected_segs[k];
+					    16))
 					break;
-				}
 			}
 			if (k == ANE_FW_NSEGS) {
 				*reason = "segment != pinned layout";
 				return -1;
 			}
+			if (seen & (1U << k)) {
+				*reason = "duplicate segment";
+				return -1;
+			}
+			seen |= 1U << k;
 			nsegs++;
 		} else if (cmd == LC_UNIXTHREAD) {
 			u32 p = off + 8;
