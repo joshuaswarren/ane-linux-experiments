@@ -107,8 +107,9 @@ ane_fw_validate_blob(const u8 *blob, size_t size,
 		}
 		cmd = get_unaligned_le32(blob + off);
 		cmdsize = get_unaligned_le32(blob + off + 4);
-		if (cmdsize < 8 || off + cmdsize > 32 + sizeofcmds ||
-		    off + cmdsize > size) {
+		/* subtract: off + cmdsize wraps for cmdsize near 2^32 */
+		if (cmdsize < 8 || cmdsize > 32 + sizeofcmds - off ||
+		    cmdsize > size - off) {
 			*reason = "cmdsize out of bounds";
 			return -1;
 		}

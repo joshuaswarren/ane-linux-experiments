@@ -45,8 +45,17 @@ int main(int argc, char **argv)
 	int got = ane_fw_validate_blob(blob, len, sha, sha, out.segs, &entry, &reason);
 	for (size_t i = 0; i < sizeof(out.guard); i++)
 		if (out.guard[i]) { puts("OVERFLOW"); return 3; }
-	puts(got ? reason : "PASS");
-	return got ? 1 : 0;
+	if (got) {
+		puts(reason);
+		return 1;
+	}
+	printf("PASS");
+	for (int i = 0; i < ANE_FW_NSEGS; i++)
+		printf(" %s@%#llx+%#llx", out.segs[i].name,
+		       (unsigned long long)out.segs[i].vmaddr,
+		       (unsigned long long)out.segs[i].filesize);
+	puts("");
+	return 0;
 }
 """
 
@@ -105,9 +114,25 @@ def image(commands, tail=b""):
     return blob + b"\0" * (BLOB_SIZE - len(blob))
 
 
-def test_pinned_layout_passes(validator):
-    blob = image([segment("__TEXT"), segment("__DATA"), segment("__DATA_CONST"), unixthread()])
-    assert validator(blob) == (0, "PASS")
+def test_pinned_layout_passes_with_segments_in_table_order(validator):
+    blob = image([segment("__DATA_CONST"), segment("__TEXT"), segment("__DATA"), unixthread()])
+    assert validator(blob) == (
+        0, "PASS __TEXT@0+0xe8000 __DATA@0xe8000+0xb8000 __DATA_CONST@0x36c000+0"
+    )
+
+
+def test_wrapping_cmdsize_is_rejected(validator):
+    # The fifth command's size wraps off back to the thread command, so a
+    # five-command body would otherwise be walked as seven commands.
+    head = [segment("__TEXT"), segment("__DATA"), segment("__DATA_CONST")]
+    thread = unixthread()
+    back = len(thread)
+    wrap = struct.pack("<II", 0x26, (1 << 32) - back) + b"\0" * 8
+    header = struct.pack("<IIIIIIII", 0xFEEDFACF, 0x0100000C, 0, 5, 7, SIZEOF_CMDS, 0x200001, 0)
+    blob = header + b"".join(head) + thread + wrap
+    blob += b"\0" * (BLOB_SIZE - len(blob))
+    code, reason = validator(blob)
+    assert code == 1, reason
 
 
 def test_duplicated_segment_is_rejected(validator):
