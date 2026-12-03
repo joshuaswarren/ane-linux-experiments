@@ -1,33 +1,49 @@
 #!/usr/bin/env bash
-# Gate tests for tools/m5ane-ladder/run.sh (R11 rung 1): one test per ready
-# line form. Each test feeds a fake dmesg through the same grep contract the
-# ladder uses and expects the gate to pass or stop accordingly.
+# Gate tests for tools/m5ane-ladder/run.sh (R11 rung 1). These drive the real
+# predicate in gate.sh (sourced, not re-implemented) per the repo rule that
+# tests must exercise the actual gate contract. One test per ready-line form.
 set -u
 cd "$(dirname "$0")" || exit 2
+. ./gate.sh
 
-gate() { # gate "<fake dmesg>" -> prints PASS if the ladder would proceed
-  local D="$1"
-  if echo "$D" | grep -q "H17 ANE: up at boot, accel node ready" \
-     && ! echo "$D" | grep -q "H17 ANE: up at boot, accel node ready"; then :; fi
-  if echo "$D" | grep -q "H17 ANE: up at boot, accel node ready"; then
-    echo PROCEED; return 0
+pass=0; fail=0
+expect() { # expect <want: PROCEED|STOP> <name> <dmesg text>
+  local want=$1 name=$2 got
+  got=$(gate_check "$3")
+  if [ "$got" = "$want" ]; then
+    pass=$((pass+1)); echo "ok: $name -> $got"
+  else
+    fail=$((fail+1)); echo "FAIL: $name expected $want got $got"
   fi
-  if echo "$D" | grep -q "H17 ANE: resume ok: firmware ready .* node reopened"; then
-    echo PROCEED; return 0
-  fi
-  echo STOP; return 1
 }
 
-COLD="H17 ANE: up at boot, accel node ready"
-RESUME="H17 ANE: resume ok: firmware ready 24 ms, node reopened 24 ms, 0 programs replayed"
-NEITHER="H17 ANE: something else entirely"
+expect PROCEED "cold-boot ready line" \
+"myline other stuff
+H17 ANE: up at boot, accel node ready
+more lines"
 
-fails=0
-r=$(gate "$COLD");   [ "$r" = PROCEED ] || { echo "FAIL: cold-boot line must PROCEED"; fails=1; }
-r=$(gate "$RESUME"); [ "$r" = PROCEED ] || { echo "FAIL: resume line must PROCEED"; fails=1; }
-r=$(gate "$NEITHER"); [ "$r" = STOP ] || { echo "FAIL: neither line must STOP"; fails=1; }
-r=$(gate "$COLD
-$RESUME"); [ "$r" = PROCEED ] || { echo "FAIL: both lines must PROCEED"; fails=1; }
+expect PROCEED "resume state, signals on separate lines" \
+"H17 ANE: resume ok: firmware ready
+accel0: node reopened for business"
 
-if [ "$fails" = 0 ]; then echo "ALL GATE TESTS PASS"; exit 0; fi
-exit 1
+expect PROCEED "resume state, signals in reverse order" \
+"accel0: node reopened for business
+H17 ANE: resume ok: firmware ready"
+
+expect PROCEED "resume state, signals on one line" \
+"H17 ANE: resume ok: firmware ready and node reopened cleanly"
+
+expect STOP "resume without node reopen" \
+"H17 ANE: resume ok: firmware ready
+something else entirely"
+
+expect STOP "node reopen without resume line" \
+"accel0: node reopened for business"
+
+expect STOP "neither form present" \
+"nothing relevant here at all"
+
+expect STOP "empty dmesg" ""
+
+echo "== $pass passed, $fail failed"
+[ "$fail" -eq 0 ]
