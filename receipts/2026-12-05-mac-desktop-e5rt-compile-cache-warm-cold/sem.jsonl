@@ -1,0 +1,2 @@
+{"mil": "/tmp/r99/sem/bnA/s1/model.mil", "cache": "/tmp/r99/sem/bnA/s1/cache", "rep": 0, "rc": 0, "compile_ms": 62.731, "bundle": "com.apple.e5rt.e5bundlecache/25G83/77F9E868/FCCF7867.bundle", "arm": "cold-inblob"}
+{"mil": "/tmp/r99/sem/bnA/s2/model.mil", "cache": "/tmp/r99/sem/bnA/s2/cache", "rep": 0, "rc": 0, "compile_ms": 59.743, "bundle": "com.apple.e5rt.e5bundlecache/25G83/D2AB63A3/61ED36E4.bundle", "arm": "cold-inblob"}
