@@ -1,0 +1,34 @@
+{
+    "env": {
+        "date": "2026-12-06",
+        "host": "NVIDIA DGX Spark (GB10, 128 GB unified memory)",
+        "kernel": "7.0.0-1019-nvidia",
+        "os": "Ubuntu 24.04 LTS (DGX OS)",
+        "engine": "llama.cpp 59b71652 + llama-qwen4-loop.patch, QWEN4_LOOP_PASSES=3 (3 passes over layers 20..23, 48 graph steps)",
+        "model": "Shokou1/Looped-Qwen4-35B-A3B-3x-q4",
+        "weights": "stock Qwen4-35B-A3B-Q4_K_M.gguf (36 GB, sha256 pinned) + MTP sidecar; loop depth selected by env var"
+    },
+    "commands": [
+        "llama-server --alias qwen4-loop3x, single-stream decode probes at 256 and 400 tokens"
+    ],
+    "method": "Single-stream decode timing from llama.cpp slot print_timing lines; the headline decode is the 400-token verification pass. An earlier ~142 tok/s probe was a measurement artifact (it timed only content deltas and skipped a leading reasoning_content block). Prompt eval rate is the server-side fresh-prompt ingest rate; prompts were small (17-384 tokens), so the listed value is the rate at the largest prompt measured.",
+    "rawRuns": [
+        {"promptTokens": 17, "decodeTokens": 400, "decodeTokS": 50.55, "promptEvalTokS": 143.60, "interleavePosition": 0},
+        {"promptTokens": 34, "decodeTokens": 400, "decodeTokS": 51.58, "promptEvalTokS": 214.28, "interleavePosition": 1},
+        {"promptTokens": 106, "decodeTokens": 747, "decodeTokS": 51.97, "promptEvalTokS": 435.96, "interleavePosition": 2},
+        {"promptTokens": 104, "decodeTokens": 4096, "decodeTokS": 50.26, "promptEvalTokS": 427.11, "interleavePosition": 3},
+        {"promptTokens": 128, "decodeTokens": 161, "decodeTokS": 50.87, "promptEvalTokS": 553.20, "interleavePosition": 4},
+        {"promptTokens": 134, "decodeTokens": 298, "decodeTokS": 51.04, "promptEvalTokS": 508.42, "interleavePosition": 5},
+        {"promptTokens": 218, "decodeTokens": 809, "decodeTokS": 50.92, "promptEvalTokS": 724.56, "interleavePosition": 6},
+        {"promptTokens": 224, "decodeTokens": 169, "decodeTokS": 51.75, "promptEvalTokS": 792.79, "interleavePosition": 7},
+        {"promptTokens": 139, "decodeTokens": 948, "decodeTokS": 50.93, "promptEvalTokS": 565.59, "interleavePosition": 8},
+        {"promptTokens": 384, "decodeTokens": 679, "decodeTokS": 51.50, "promptEvalTokS": 1013.95, "interleavePosition": 9}
+    ],
+    "ttft_seconds": 0.151,
+    "eval_card": {
+        "case355": "262/355 (dh155 128/155, cyber-t23 28/50, cos401 106/150)",
+        "cyber_edge": "4 clean / 1 hard / 12 soft / 4 empty",
+        "sabotage": "5/10",
+        "note": "the third loop pass is strictly worse than 2x on this checkpoint: lower capability (262 vs 266/355), half the clean cyber_edge rate, one fewer sabotage pass, same ~51 tok/s speed"
+    }
+}

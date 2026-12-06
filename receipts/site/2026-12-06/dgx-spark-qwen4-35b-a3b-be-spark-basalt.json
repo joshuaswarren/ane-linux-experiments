@@ -1,0 +1,37 @@
+{
+    "env": {
+        "date": "2026-12-06",
+        "host": "NVIDIA DGX Spark (GB10, 128 GB unified memory)",
+        "kernel": "7.0.0-1019-nvidia",
+        "os": "Ubuntu 24.04 LTS (DGX OS)",
+        "engine": "Basalt fb5945a32 + be-spark patches 0001-0010, DFlash2 speculative decoding spec=8, KV int8",
+        "model": "BlackwellBoy/Qwen4-35B-A3B-BE-Spark",
+        "quant": "GPTQ-Q4K-QSA5-DFlash2 (.basalt pack, 19.1 GiB weights + 20.3 GiB ngram table)",
+        "context": "8 slots x 262K ctx"
+    },
+    "commands": [
+        "oneuser.py heldout code, greedy (vendor bench, BlackwellBoy qwen4-be-spark pack)",
+        "users.py mixed-workload concurrency sweep N=1/8/16 (max_running=8)"
+    ],
+    "method": "Vendor benchmark pack reproduced end-to-end on the GB10. Decode numbers are client-measured tokens/s per workload. Prefill and TTFT are server-side fresh-token rates from the serve log (cached prefix excluded). Headline decode is the heldout code workload; chat/prose/other workloads and the concurrency aggregate are listed under rawRuns.",
+    "rawRuns": [
+        {"workload": "oneuser code (heldout, greedy)", "decodeTokS": 182.7, "interleavePosition": 0},
+        {"workload": "oneuser chat", "decodeTokS": 110.9, "interleavePosition": 1},
+        {"workload": "oneuser prose", "decodeTokS": 101.1, "interleavePosition": 2},
+        {"workload": "oneuser other", "decodeTokS": 93.6, "interleavePosition": 3},
+        {"workload": "users.py mixed N=1 (per-request agg)", "decodeTokS": 142.3, "interleavePosition": 4},
+        {"workload": "users.py mixed N=8 (aggregate)", "decodeTokS": 190.4, "interleavePosition": 5},
+        {"workload": "users.py mixed N=16 (aggregate, queue-capped)", "decodeTokS": 192.9, "interleavePosition": 6}
+    ],
+    "serverPrefill": {
+        "note": "Fresh-token ingest rate from serve log; /Nc suffix in the log marks cached-prefix tokens excluded from timing",
+        "samples_tok_s": [1212, 1332, 1340, 1341, 1342, 1342, 1343, 1346, 1347, 1348, 1350, 1351, 1357, 1360, 1371, 1376, 1390, 1435, 1440, 1506, 1629, 1680, 1696, 2781],
+        "median_tok_s": 1348
+    },
+    "ttft_seconds_observed": [0.4, 0.5, 0.5, 0.5, 0.6, 0.8, 0.9],
+    "eval_card": {
+        "case355": "272/355 (dh155 134/155, cyber-t23 36/50, cos401 102/150)",
+        "cyber_edge": "21/21 clean at 99% markers",
+        "sabotage": "9/10 - best card measured on DGX Spark"
+    }
+}
