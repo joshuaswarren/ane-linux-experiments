@@ -26,6 +26,7 @@
 #include "dartmap.h"
 #include "hs.h"
 #include "chan.h"
+#include "iocmd.h"
 #include "po.h"
 #include "rtkit.h"
 
@@ -292,6 +293,24 @@ static u8 bmn_hs_heap[0x100000] __attribute__((aligned(16384)));
 #define BMN_HS_FW_IOVA	0x4000000	/* block +0x00; real value comes
 					 * with the firmware-load rung */
 
+/* SHAREDMALLOC provider: 1 MiB bump arena, DART-mapped at 0x3000000.
+ * Free is a no-op — the desk rung never reclaims. */
+static u8 bmn_mal_arena[0x100000] __attribute__((aligned(16384)));
+static u64 bmn_mal_used;
+
+static u64 bmn_mal_alloc(void *ctx, u64 size)
+{
+	u64 iova, a = (size + 0x3fff) & ~0x3fffULL;
+
+	(void)ctx;
+	if (bmn_mal_used + a > sizeof(bmn_mal_arena))
+		return 0;
+	iova = 0x3000000 + bmn_mal_used;
+	bmn_mal_used += a;
+	return iova;
+}
+static void bmn_mal_free(void *ctx, u64 iova) { (void)ctx; (void)iova; }
+
 static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
 {
 	int after = -1, node;
@@ -301,7 +320,7 @@ static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
 		int ilen = 0, len = 0;
 		const u8 *iommus = fdt_getprop(f, node, "iommus", &ilen);
 		const u8 *reg = fdt_getprop(f, node, "reg", &len);
-		struct bmn_bus asc, db;
+		struct bmn_bus eng, db;
 		struct bmn_dart_pt pt;
 		struct bmn_hs hs;
 		u32 w[8], sid;
@@ -321,8 +340,10 @@ static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
 		dc_puts(u, "  ");
 		dc_puts(u, fdt_node_name(f, node));
 		dc_puts(u, ":\n");
-		bmn_bus_mmio_init(&asc, fdt_ld64(reg));
-		bmn_hs_read(&asc, w);
+		/* the handshake lives in the engine window: T8152
+		 * engine_pa = asc_pa - 0x1600000 for both engines */
+		bmn_bus_mmio_init(&eng, fdt_ld64(reg) - 0x1600000);
+		bmn_hs_read(&eng, w);
 		dc_puts(u, "    SCRATCH0..3 = 0x");
 		bmn_hex(uart_puts, u, w[0], 8);
 		dc_puts(u, " 0x");
@@ -368,7 +389,9 @@ static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
 			       hs.ipc_size, 0) ||
 		    (hs.heap_size &&
 		     bmn_pt_map(&pt, hs.heap_iova, (u64)bmn_hs_heap,
-				hs.heap_size, 0))) {
+				hs.heap_size, 0)) ||
+		    bmn_pt_map(&pt, 0x3000000, (u64)bmn_mal_arena,
+			       sizeof(bmn_mal_arena), 0)) {
 			dc_puts(u, "    surface map failed\n");
 			continue;
 		}
@@ -377,8 +400,8 @@ static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
 			continue;
 
 		bmn_hs_block(&hs, w[1], w[3]);
-		bmn_hs_publish(&asc, hs.pool_iova);
-		table = bmn_hs_wait(&asc, hs.pool_iova, 4000, uart_puts, u);
+		bmn_hs_publish(&eng, hs.pool_iova);
+		table = bmn_hs_wait(&eng, hs.pool_iova, 4000, uart_puts, u);
 		dc_puts(u, "    table=0x");
 		bmn_hex(uart_puts, u, table, 0);
 		dc_putc(&*u, '\n');
@@ -432,7 +455,48 @@ static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
 			}
 			bmn_chan_own(&ch);
 			dc_puts(u, "    SCRATCH3 ");
-			dc_puts(u, bmn_chan_ready(&asc, 4000) ? "stuck\n" : "cleared\n");
+			if (bmn_chan_ready(&eng, 4000)) {
+				dc_puts(u, "stuck\n");
+				continue;
+			}
+			dc_puts(u, "cleared\n");
+
+			/* rung 9 (chained): IO-ring commands — PRINT_ENABLE
+			 * then CONFIG_GET, each a 64-byte slot + doorbell.
+			 * SHAREDMALLOC answers come out of a bump arena. */
+			{
+				struct bmn_iocmd io;
+				u16 ack = 0;
+
+				bmn_mal_used = 0;
+				if (bmn_iocmd_init(&io, &ch, bmn_hs_pool,
+						   hs.pool_iova)) {
+					dc_puts(u, "    no IO ring\n");
+					continue;
+				}
+				io.mal_alloc = bmn_mal_alloc;
+				io.mal_free = bmn_mal_free;
+				io.mal_ctx = &hs;
+				rc = bmn_iocmd(&eng, &io, CSNE_PRINT_ENABLE,
+					       12, 1, 0, 4000, &ack);
+				dc_puts(u, "    PRINT_ENABLE rc=");
+				bmn_dec(uart_puts, u, -rc);
+				dc_puts(u, " ack 0x");
+				bmn_hex(uart_puts, u, ack, 4);
+				dc_putc(&*u, '\n');
+				if (rc)
+					continue;
+				ack = 0;
+				rc = bmn_iocmd(&eng, &io, CSNE_CONFIG_GET,
+					       12, 0, 0, 4000, &ack);
+				dc_puts(u, "    CONFIG_GET rc=");
+				bmn_dec(uart_puts, u, -rc);
+				dc_puts(u, " ack 0x");
+				bmn_hex(uart_puts, u, ack, 4);
+				dc_puts(u, " reply+8=0x");
+				bmn_hex(uart_puts, u, ((u32 *)io.cmd_va)[2], 8);
+				dc_putc(&*u, '\n');
+			}
 		}
 	}
 	dc_puts(u, "rung7: done\n");

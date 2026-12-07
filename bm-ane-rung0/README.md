@@ -93,6 +93,8 @@ rung7: init-block handshake
     table=0x........
     ch N IO type 0 bit 0 slots 0x..      [rung 8, per table entry]
     SCRATCH3 cleared
+    PRINT_ENABLE rc=0 ack 0x0000         [rung 9, IO-ring commands]
+    CONFIG_GET rc=0 ack 0x0000 reply+8=0x........
 bm-ane-rung0: done, parked
 ```
 

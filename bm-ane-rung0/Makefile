@@ -13,7 +13,7 @@ CFLAGS := -ffreestanding -nostdlib -Os -fno-stack-protector -fno-pic -fno-pie \
 HOSTCC ?= gcc
 HOSTCFLAGS := -O2 -Wall -Wextra
 
-PAYLOAD_OBJS := entry.o main.o fdt.o dump.o psd.o eng.o dart.o dartmap.o po.o rtkit.o hs.o chan.o
+PAYLOAD_OBJS := entry.o main.o fdt.o dump.o psd.o eng.o dart.o dartmap.o po.o rtkit.o hs.o chan.o iocmd.o
 
 all: payload.bin
 
@@ -93,6 +93,15 @@ test_chan.o: test_chan.c
 host_chan.o: chan.c
 	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
 
+# Rung-9 IO command test: cmd exchange, ack/timeout, SHAREDMALLOC service.
+test_iocmd: test_iocmd.o host_iocmd.o host_chan.o host_hs.o host_dump.o host_fdt.o
+	$(HOSTCC) $(HOSTCFLAGS) -o $@ $^
+
+test_iocmd.o: test_iocmd.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+host_iocmd.o: iocmd.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+
 # Rung-4 postoffice test: capturing bus, STATUS-only + no-writes + no OUTBOX.
 test_po: test_po.o host_po.o host_dump.o host_fdt.o
 	$(HOSTCC) $(HOSTCFLAGS) -o $@ $^
@@ -125,8 +134,9 @@ check: test_host test_psd test_eng test_dart test_dartmap test_po test_rtkit tes
 	./test_rtkit
 	./test_hs
 	./test_chan
+	./test_iocmd
 
 clean:
-	rm -f *.o payload.elf payload.bin test_host test_psd test_eng test_dart test_dartmap test_po test_rtkit test_hs test_chan
+	rm -f *.o payload.elf payload.bin test_host test_psd test_eng test_dart test_dartmap test_po test_rtkit test_hs test_chan test_iocmd
 	rm -f testdata-t8152-graft.dtb
 .PHONY: all check clean
