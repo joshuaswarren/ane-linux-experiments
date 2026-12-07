@@ -13,3 +13,4 @@ test_dartmap
 test_hs
 test_chan
 test_iocmd
+*.d

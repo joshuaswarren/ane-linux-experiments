@@ -24,7 +24,7 @@ payload.elf: $(PAYLOAD_OBJS)
 	$(CC) $(CFLAGS) -static -Wl,-Ttext=0,--build-id=none -o $@ $(PAYLOAD_OBJS)
 
 %.o: %.c
-	$(CC) $(CFLAGS) -c -o $@ $<
+	$(CC) $(CFLAGS) -MMD -MP -c -o $@ $<
 entry.o: entry.S
 	$(CC) $(CFLAGS) -c -o $@ $<
 
@@ -124,7 +124,7 @@ host_rtkit.o: rtkit.c
 testdata-t8152-graft.dtb: testdata-t8152-graft.dts
 	dtc -q -I dts -O dtb -o $@ $<
 
-check: test_host test_psd test_eng test_dart test_dartmap test_po test_rtkit test_hs testdata-t8152-graft.dtb
+check: test_host test_psd test_eng test_dart test_dartmap test_po test_rtkit test_hs test_chan test_iocmd testdata-t8152-graft.dtb
 	./test_host testdata-t8152-graft.dtb
 	./test_psd
 	./test_eng
@@ -140,3 +140,5 @@ clean:
 	rm -f *.o payload.elf payload.bin test_host test_psd test_eng test_dart test_dartmap test_po test_rtkit test_hs test_chan test_iocmd
 	rm -f testdata-t8152-graft.dtb
 .PHONY: all check clean
+
+-include $(PAYLOAD_OBJS:.o=.d)
