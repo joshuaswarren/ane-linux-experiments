@@ -8,14 +8,18 @@
  * All device writes go through the data window; posted writes are not used.
  *
  * Rung 0 touches no ANE registers at all: it proves the loader->payload
- * hand-off and the UART path only. Rungs 1+ (PSD power, engine reads) reuse
- * this skeleton's entry, UART and FDT code.
+ * hand-off and the UART path only. Rung 1 then runs the PSD power-on
+ * handshake on each engine's two PSD slots (request P0_RUN, poll VALID,
+ * read STATUS to convergence) — the first MMIO writes of the ladder.
  */
 
 #include "types.h"
 #include "fdt.h"
 #include "dump.h"
 #include "uart_dc.h"
+#include "bus.h"
+#include "bus_mmio.h"
+#include "psd.h"
 
 register u64 fdt_pa asm("x19");
 
@@ -27,6 +31,54 @@ register u64 fdt_pa asm("x19");
 static void uart_puts(void *ctx, const char *s)
 {
 	dc_puts((struct dc_uart *)ctx, s);
+}
+
+/* Rung 1: PSD power-on. For every ane@ node, take the psd0/psd1 windows
+ * straight out of its reg property and run the request→valid→status
+ * handshake on each. First MMIO writes of the ladder — bounded and
+ * reported per slot. */
+static void bmn_rung1_psd(struct fdt *f, struct dc_uart *u)
+{
+	int after = -1, node;
+
+	dc_puts(u, "rung1: PSD power-on\n");
+	while ((node = fdt_node_offset_by_prefix(f, "ane@", after)) >= 0) {
+		int len = 0;
+		const u8 *reg = fdt_getprop(f, node, "reg", &len);
+		const char *nm = fdt_node_name(f, node);
+
+		after = node;
+		for (int slot = 0; slot < 2; slot++) {
+			/* reg idx 3 = psd0, idx 4 = psd1 (16 bytes per cell pair). */
+			int i = 3 + slot;
+			struct bmn_bus bus;
+			u32 st = 0;
+			int rc;
+
+			if (!reg || (i + 1) * 16 > len) {
+				dc_puts(u, "  ");
+				dc_puts(u, nm);
+				dc_puts(u, " psd: reg window missing\n");
+				break;
+			}
+			bmn_bus_mmio_init(&bus, fdt_ld64(reg + i * 16));
+			rc = bmn_psd_power_on(&bus, PSD_P0_RUN, &st);
+			dc_puts(u, "  ");
+			dc_puts(u, nm);
+			dc_puts(u, slot ? " psd1" : " psd0");
+			dc_puts(u, " @0x");
+			bmn_hex(uart_puts, u, fdt_ld64(reg + i * 16), 0);
+			if (rc == 0) {
+				dc_puts(u, ": RUN (status 0x");
+				bmn_hex(uart_puts, u, st, 8);
+				dc_puts(u, ")\n");
+			} else {
+				dc_puts(u, rc == -1 ? ": VALID never set\n"
+						   : ": state never converged\n");
+			}
+		}
+	}
+	dc_puts(u, "rung1: done\n");
 }
 
 void bmn_main(void)
@@ -50,6 +102,8 @@ void bmn_main(void)
 
 	if (bmn_dump_ane(&f, uart_puts, &u) == 0)
 		dc_puts(&u, "bm-ane-rung0: no ane@ nodes in the handed FDT\n");
+
+	bmn_rung1_psd(&f, &u);
 
 	dc_puts(&u, "bm-ane-rung0: done, parked\n");
 }

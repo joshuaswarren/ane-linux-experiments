@@ -13,7 +13,7 @@ CFLAGS := -ffreestanding -nostdlib -Os -fno-stack-protector -fno-pic -fno-pie \
 HOSTCC ?= gcc
 HOSTCFLAGS := -O2 -Wall -Wextra
 
-PAYLOAD_OBJS := entry.o main.o fdt.o dump.o
+PAYLOAD_OBJS := entry.o main.o fdt.o dump.o psd.o
 
 all: payload.bin
 
@@ -39,9 +39,19 @@ host_fdt.o: fdt.c
 host_dump.o: dump.c
 	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
 
-check: test_host
+# Rung-1 PSD sequence test: scripted slot model, no FDT needed.
+test_psd: test_psd.o host_psd.o
+	$(HOSTCC) $(HOSTCFLAGS) -o $@ $^
+
+test_psd.o: test_psd.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+host_psd.o: psd.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+
+check: test_host test_psd
 	./test_host testdata-t8152-graft.dtb
+	./test_psd
 
 clean:
-	rm -f *.o payload.elf payload.bin test_host
+	rm -f *.o payload.elf payload.bin test_host test_psd
 .PHONY: all check clean
