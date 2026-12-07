@@ -23,6 +23,7 @@
 #include "psd.h"
 #include "eng.h"
 #include "dart.h"
+#include "dartmap.h"
 #include "po.h"
 #include "rtkit.h"
 
@@ -223,6 +224,61 @@ static void bmn_rung5_rtkit(struct fdt *f, struct dc_uart *u)
 	dc_puts(u, "rung5: done\n");
 }
 
+/* Rung 6: DART page-table build + per-stream enable. The tables live in
+ * 16 KiB-aligned statics — under the identity map their VA is the PA the
+ * TTBR needs. Each (phandle, sid) pair gets a scratch iova 0x1000000
+ * mapped onto the arena's own phys, then bmn_dart_enable runs the
+ * T8110 sequence; it refuses on a latched ERROR or locked TTBR/TCR, so
+ * the rung is safe against an inherited or quarantined DART. */
+static u64 bmn_dart_pgd[DART_NPTE] __attribute__((aligned(16384)));
+static u8 bmn_dart_arena[4 << DART_PGSHIFT] __attribute__((aligned(16384)));
+
+static void bmn_rung6_dartmap(struct fdt *f, struct dc_uart *u)
+{
+	int after = -1, node;
+
+	dc_puts(u, "rung6: DART page-table enable\n");
+	while ((node = fdt_node_offset_by_prefix(f, "ane@", after)) >= 0) {
+		int ilen = 0;
+		const u8 *iommus = fdt_getprop(f, node, "iommus", &ilen);
+
+		after = node;
+		for (int i = 0; i + 8 <= ilen; i += 8) {
+			u32 ph = fdt_ld32(iommus + i);
+			u32 sid = fdt_ld32(iommus + i + 4);
+			int ino = fdt_node_offset_by_phandle(f, ph);
+			int rlen = 0;
+			const u8 *rreg = ino >= 0 ? fdt_getprop(f, ino, "reg", &rlen) : 0;
+			struct bmn_bus db;
+			struct bmn_dart_pt pt;
+
+			if (!rreg || rlen < 8)
+				continue;
+			dc_puts(u, "  ");
+			dc_puts(u, fdt_node_name(f, node));
+			dc_puts(u, " sid 0x");
+			bmn_hex(uart_puts, u, sid, 0);
+			dc_putc(&*u, '\n');
+
+			for (int j = 0; j < DART_NPTE; j++)
+				bmn_dart_pgd[j] = 0;
+			pt.pgd = bmn_dart_pgd;
+			pt.pgd_pa = (u64)bmn_dart_pgd;
+			pt.arena_va = (u64 *)bmn_dart_arena;
+			pt.arena_pa = (u64)bmn_dart_arena;
+			pt.arena_len = sizeof(bmn_dart_arena);
+			pt.arena_used = 0;
+			if (bmn_pt_map(&pt, 0x1000000, pt.arena_pa, 0x4000, 0)) {
+				dc_puts(u, "    table build failed\n");
+				continue;
+			}
+			bmn_bus_mmio_init(&db, fdt_ld64(rreg));
+			bmn_dart_enable(&db, sid, pt.pgd_pa, 0, uart_puts, u);
+		}
+	}
+	dc_puts(u, "rung6: done\n");
+}
+
 void bmn_main(void)
 {
 	struct dc_uart u;
@@ -250,6 +306,7 @@ void bmn_main(void)
 	bmn_rung3_dart(&f, &u);
 	bmn_rung4_po(&f, &u);
 	bmn_rung5_rtkit(&f, &u);
+	bmn_rung6_dartmap(&f, &u);
 
 	dc_puts(&u, "bm-ane-rung0: done, parked\n");
 }

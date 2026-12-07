@@ -9,3 +9,4 @@ test_dart
 *.dtb
 test_po
 test_rtkit
+test_dartmap

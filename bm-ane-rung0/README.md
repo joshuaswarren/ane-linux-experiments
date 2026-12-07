@@ -82,6 +82,9 @@ rung5: RTKit exchange
     rtk alias rx msg0=0x........ msg1=0x........  [per pending message]
     rtk  tx msg0=0x........ msg1=0x0             [per reply]
     rtk: N messages, M sent, hello=1 ap_on=1
+rung6: DART page-table enable
+  ane@419600000 sid 0x0
+    dart sid 0: translating (ttbr_pa=0x........)   [or refusal reason]
 bm-ane-rung0: done, parked
 ```
 

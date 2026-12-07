@@ -13,7 +13,7 @@ CFLAGS := -ffreestanding -nostdlib -Os -fno-stack-protector -fno-pic -fno-pie \
 HOSTCC ?= gcc
 HOSTCFLAGS := -O2 -Wall -Wextra
 
-PAYLOAD_OBJS := entry.o main.o fdt.o dump.o psd.o eng.o dart.o po.o rtkit.o
+PAYLOAD_OBJS := entry.o main.o fdt.o dump.o psd.o eng.o dart.o dartmap.o po.o rtkit.o
 
 all: payload.bin
 
@@ -66,6 +66,15 @@ test_dart.o: test_dart.c
 host_dart.o: dart.c
 	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
 
+# Rung-6 DART map test: 2-level walk, live-entry refusal, enable sequence.
+test_dartmap: test_dartmap.o host_dartmap.o host_dump.o host_fdt.o
+	$(HOSTCC) $(HOSTCFLAGS) -o $@ $^
+
+test_dartmap.o: test_dartmap.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+host_dartmap.o: dartmap.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+
 # Rung-4 postoffice test: capturing bus, STATUS-only + no-writes + no OUTBOX.
 test_po: test_po.o host_po.o host_dump.o host_fdt.o
 	$(HOSTCC) $(HOSTCFLAGS) -o $@ $^
@@ -88,15 +97,16 @@ host_rtkit.o: rtkit.c
 testdata-t8152-graft.dtb: testdata-t8152-graft.dts
 	dtc -q -I dts -O dtb -o $@ $<
 
-check: test_host test_psd test_eng test_dart test_po test_rtkit testdata-t8152-graft.dtb
+check: test_host test_psd test_eng test_dart test_dartmap test_po test_rtkit testdata-t8152-graft.dtb
 	./test_host testdata-t8152-graft.dtb
 	./test_psd
 	./test_eng
 	./test_dart
+	./test_dartmap
 	./test_po
 	./test_rtkit
 
 clean:
-	rm -f *.o payload.elf payload.bin test_host test_psd test_eng test_dart test_po test_rtkit
+	rm -f *.o payload.elf payload.bin test_host test_psd test_eng test_dart test_dartmap test_po test_rtkit
 	rm -f testdata-t8152-graft.dtb
 .PHONY: all check clean
