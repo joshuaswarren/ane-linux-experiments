@@ -24,6 +24,7 @@
 #include "eng.h"
 #include "dart.h"
 #include "dartmap.h"
+#include "hs.h"
 #include "po.h"
 #include "rtkit.h"
 
@@ -279,6 +280,111 @@ static void bmn_rung6_dartmap(struct fdt *f, struct dc_uart *u)
 	dc_puts(u, "rung6: done\n");
 }
 
+/* Rung 7: init-block handshake (ane_h18_handshake). Surfaces are statics
+ * under the identity map; the firmware-TEXT iova is a parameter because
+ * the payload does not load firmware yet. If the firmware never raised
+ * READY the plan refuses and the rung logs the request words. */
+static u8 bmn_hs_pool[HS_POOL_SIZE] __attribute__((aligned(16384)));
+static u8 bmn_hs_ipc[HS_IPC_MAX] __attribute__((aligned(16384)));
+static u8 bmn_hs_heap[0x100000] __attribute__((aligned(16384)));
+
+#define BMN_HS_FW_IOVA	0x4000000	/* block +0x00; real value comes
+					 * with the firmware-load rung */
+
+static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
+{
+	int after = -1, node;
+
+	dc_puts(u, "rung7: init-block handshake\n");
+	while ((node = fdt_node_offset_by_prefix(f, "ane@", after)) >= 0) {
+		int ilen = 0, len = 0;
+		const u8 *iommus = fdt_getprop(f, node, "iommus", &ilen);
+		const u8 *reg = fdt_getprop(f, node, "reg", &len);
+		struct bmn_bus asc, db;
+		struct bmn_dart_pt pt;
+		struct bmn_hs hs;
+		u32 w[8], sid;
+		u64 table;
+		int ino, rlen = 0, rc;
+		const u8 *rreg;
+
+		after = node;
+		if (!reg || len < 16 || !iommus || ilen < 8)
+			continue;
+		ino = fdt_node_offset_by_phandle(f, fdt_ld32(iommus));
+		rreg = ino >= 0 ? fdt_getprop(f, ino, "reg", &rlen) : 0;
+		if (!rreg || rlen < 8)
+			continue;
+		sid = fdt_ld32(iommus + 4);
+
+		dc_puts(u, "  ");
+		dc_puts(u, fdt_node_name(f, node));
+		dc_puts(u, ":\n");
+		bmn_bus_mmio_init(&asc, fdt_ld64(reg));
+		bmn_hs_read(&asc, w);
+		dc_puts(u, "    SCRATCH0..3 = 0x");
+		bmn_hex(uart_puts, u, w[0], 8);
+		dc_puts(u, " 0x");
+		bmn_hex(uart_puts, u, w[1], 8);
+		dc_puts(u, " 0x");
+		bmn_hex(uart_puts, u, w[2], 8);
+		dc_puts(u, " 0x");
+		bmn_hex(uart_puts, u, w[3], 8);
+		dc_puts(u, " SCRATCH7=0x");
+		bmn_hex(uart_puts, u, w[7], 8);
+		dc_putc(&*u, '\n');
+
+		hs.fw_iova = BMN_HS_FW_IOVA;
+		hs.cfg_size = 0x380000;
+		rc = bmn_hs_plan(w, &hs);
+		if (rc) {
+			dc_puts(u, "    plan refused rc=");
+			bmn_dec(uart_puts, u, -rc);
+			dc_putc(&*u, '\n');
+			continue;
+		}
+		if (hs.ipc_size > sizeof(bmn_hs_ipc) ||
+		    hs.heap_size > sizeof(bmn_hs_heap)) {
+			dc_puts(u, "    surfaces exceed static arenas\n");
+			continue;
+		}
+
+		for (int j = 0; j < DART_NPTE; j++)
+			bmn_dart_pgd[j] = 0;
+		pt.pgd = bmn_dart_pgd;
+		pt.pgd_pa = (u64)bmn_dart_pgd;
+		pt.arena_va = (u64 *)bmn_dart_arena;
+		pt.arena_pa = (u64)bmn_dart_arena;
+		pt.arena_len = sizeof(bmn_dart_arena);
+		pt.arena_used = 0;
+		hs.pool_iova = 0x2000000;
+		hs.ipc_iova = 0x2100000;
+		hs.heap_iova = 0x2200000;
+		hs.pool_va = bmn_hs_pool;
+		if (bmn_pt_map(&pt, hs.pool_iova, (u64)bmn_hs_pool,
+			       HS_POOL_SIZE, 0) ||
+		    bmn_pt_map(&pt, hs.ipc_iova, (u64)bmn_hs_ipc,
+			       hs.ipc_size, 0) ||
+		    (hs.heap_size &&
+		     bmn_pt_map(&pt, hs.heap_iova, (u64)bmn_hs_heap,
+				hs.heap_size, 0))) {
+			dc_puts(u, "    surface map failed\n");
+			continue;
+		}
+		bmn_bus_mmio_init(&db, fdt_ld64(rreg));
+		if (bmn_dart_enable(&db, sid, pt.pgd_pa, 0, uart_puts, u))
+			continue;
+
+		bmn_hs_block(&hs, w[1], w[3]);
+		bmn_hs_publish(&asc, hs.pool_iova);
+		table = bmn_hs_wait(&asc, hs.pool_iova, 4000, uart_puts, u);
+		dc_puts(u, "    table=0x");
+		bmn_hex(uart_puts, u, table, 0);
+		dc_putc(&*u, '\n');
+	}
+	dc_puts(u, "rung7: done\n");
+}
+
 void bmn_main(void)
 {
 	struct dc_uart u;
@@ -307,6 +413,7 @@ void bmn_main(void)
 	bmn_rung4_po(&f, &u);
 	bmn_rung5_rtkit(&f, &u);
 	bmn_rung6_dartmap(&f, &u);
+	bmn_rung7_hs(&f, &u);
 
 	dc_puts(&u, "bm-ane-rung0: done, parked\n");
 }

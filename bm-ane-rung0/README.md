@@ -85,6 +85,12 @@ rung5: RTKit exchange
 rung6: DART page-table enable
   ane@419600000 sid 0x0
     dart sid 0: translating (ttbr_pa=0x........)   [or refusal reason]
+rung7: init-block handshake
+  ane@419600000:
+    SCRATCH0..3 = 0x........ 0x........ 0x........ 0x........ SCRATCH7=0x........
+    plan refused rc=N       [if not READY / over limits]
+    hs SCRATCH0=0x........ SCRATCH1=0x........ SCRATCH7=0x........  [per change]
+    table=0x........
 bm-ane-rung0: done, parked
 ```
 
