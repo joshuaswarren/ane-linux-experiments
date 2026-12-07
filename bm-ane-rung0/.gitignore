@@ -1,0 +1,9 @@
+# build outputs — sources only in git (dtb regenerated from tracked .dts)
+*.o
+payload.elf
+payload.bin
+test_host
+test_psd
+test_eng
+test_dart
+*.dtb

@@ -1,0 +1,182 @@
+/* BMN rung-0 payload (Joshua's 6828, CARD-QUEUE BMN-PAY-1): bare-metal alive
+ * + device-tree dump on T8152 (M6), staged by Aura's stage-2 path and entered
+ * at EL2 with the MMU and caches off and interrupts masked, x0 = prepared FDT
+ * pointer (verified against kboot.c next_stage.args[0] = dt).
+ *
+ * Output: DockChannel UART (apple,dockchannel-uart, serial@30812c000 "data"
+ * window) — the only console a debug host can see over the VDM debugusb link.
+ * All device writes go through the data window; posted writes are not used.
+ *
+ * Rung 0 touches no ANE registers at all: it proves the loader->payload
+ * hand-off and the UART path only. Rung 1 runs the PSD power-on handshake
+ * on each engine's two PSD slots; rung 2 reads the engine read set
+ * (CPU_STATUS/SCRATCH/IPI-pending/RVBAR, reads only) to prove the
+ * non-posted mapping before any engine write is ever attempted.
+ */
+
+#include "types.h"
+#include "fdt.h"
+#include "dump.h"
+#include "uart_dc.h"
+#include "bus.h"
+#include "bus_mmio.h"
+#include "psd.h"
+#include "eng.h"
+#include "dart.h"
+
+register u64 fdt_pa asm("x19");
+
+/* DockChannel data window on the M6's prepared tree; the payload also parses
+ * the node's own reg so a moved UART shows up in the dump. Writing at the
+ * parsed base is the rung-1 change; rung 0 uses the fixed known-good window. */
+#define DC_DATA_BASE	0x30812c000ULL
+
+static void uart_puts(void *ctx, const char *s)
+{
+	dc_puts((struct dc_uart *)ctx, s);
+}
+
+/* Rung 1: PSD power-on. For every ane@ node, take the psd0/psd1 windows
+ * straight out of its reg property and run the request→valid→status
+ * handshake on each. First MMIO writes of the ladder — bounded and
+ * reported per slot. */
+static void bmn_rung1_psd(struct fdt *f, struct dc_uart *u)
+{
+	int after = -1, node;
+
+	dc_puts(u, "rung1: PSD power-on\n");
+	while ((node = fdt_node_offset_by_prefix(f, "ane@", after)) >= 0) {
+		int len = 0;
+		const u8 *reg = fdt_getprop(f, node, "reg", &len);
+		const char *nm = fdt_node_name(f, node);
+
+		after = node;
+		for (int slot = 0; slot < 2; slot++) {
+			/* reg idx 3 = psd0, idx 4 = psd1 (16 bytes per cell pair). */
+			int i = 3 + slot;
+			struct bmn_bus bus;
+			u32 st = 0;
+			int rc;
+
+			if (!reg || (i + 1) * 16 > len) {
+				dc_puts(u, "  ");
+				dc_puts(u, nm);
+				dc_puts(u, " psd: reg window missing\n");
+				break;
+			}
+			bmn_bus_mmio_init(&bus, fdt_ld64(reg + i * 16));
+			rc = bmn_psd_power_on(&bus, PSD_P0_RUN, &st);
+			dc_puts(u, "  ");
+			dc_puts(u, nm);
+			dc_puts(u, slot ? " psd1" : " psd0");
+			dc_puts(u, " @0x");
+			bmn_hex(uart_puts, u, fdt_ld64(reg + i * 16), 0);
+			if (rc == 0) {
+				dc_puts(u, ": RUN (status 0x");
+				bmn_hex(uart_puts, u, st, 8);
+				dc_puts(u, ")\n");
+			} else {
+				dc_puts(u, rc == -1 ? ": VALID never set\n"
+						   : ": state never converged\n");
+			}
+		}
+	}
+	dc_puts(u, "rung1: done\n");
+}
+
+/* Rung 2: engine read set. asc = reg idx 0, rvbar = reg idx 1; all reads,
+ * no writes — proves the non-posted mapping before any engine write is
+ * ever attempted. */
+static void bmn_rung2_read(struct fdt *f, struct dc_uart *u)
+{
+	int after = -1, node;
+
+	dc_puts(u, "rung2: engine read set\n");
+	while ((node = fdt_node_offset_by_prefix(f, "ane@", after)) >= 0) {
+		int len = 0;
+		const u8 *reg = fdt_getprop(f, node, "reg", &len);
+		struct bmn_bus asc, rvbar;
+
+		after = node;
+		if (!reg || 2 * 16 > len) {
+			dc_puts(u, "  reg windows missing\n");
+			continue;
+		}
+		bmn_bus_mmio_init(&asc, fdt_ld64(reg));
+		bmn_bus_mmio_init(&rvbar, fdt_ld64(reg + 16));
+		bmn_eng_dump(&asc, &rvbar, fdt_node_name(f, node), uart_puts, u);
+	}
+	dc_puts(u, "rung2: done\n");
+}
+
+/* Rung 3 (diagnostic half): resolve each engine's iommus phandle+stream
+ * pairs to their iommu@ DART instances and dump the shared low cluster —
+ * ERROR latch first (a landed DART fault hangs the SoC on the next engine
+ * read). Reads only; the page-table build follows on its own commit. */
+static void bmn_rung3_dart(struct fdt *f, struct dc_uart *u)
+{
+	int after = -1, node;
+
+	dc_puts(u, "rung3: DART diagnostic\n");
+	while ((node = fdt_node_offset_by_prefix(f, "ane@", after)) >= 0) {
+		int ilen = 0;
+		const u8 *iommus = fdt_getprop(f, node, "iommus", &ilen);
+
+		after = node;
+		for (int i = 0; i + 8 <= ilen; i += 8) {
+			u32 ph = fdt_ld32(iommus + i);
+			u32 sid = fdt_ld32(iommus + i + 4);
+			int ino = fdt_node_offset_by_phandle(f, ph);
+			int rlen = 0;
+			const u8 *rreg = ino >= 0 ? fdt_getprop(f, ino, "reg", &rlen) : 0;
+			const char *inm = ino >= 0 ? fdt_node_name(f, ino) : "?";
+
+			if (!rreg || rlen < 8) {
+				dc_puts(u, "  iommu phandle 0x");
+				bmn_hex(uart_puts, u, ph, 0);
+				dc_puts(u, ": node/reg unresolved\n");
+				continue;
+			}
+			{
+				struct bmn_bus db;
+				u64 base = fdt_ld64(rreg);
+
+				bmn_bus_mmio_init(&db, base);
+				dc_puts(u, "  sid 0x");
+				bmn_hex(uart_puts, u, sid, 0);
+				dc_putc(&*u, '\n');
+				bmn_dart_dump(&db, inm, base, uart_puts, u);
+			}
+		}
+	}
+	dc_puts(u, "rung3: done\n");
+}
+
+void bmn_main(void)
+{
+	struct dc_uart u;
+	struct fdt f;
+
+	dc_uart_init(&u, DC_DATA_BASE);
+	dc_puts(&u, "\n*** bm-ane-rung0 payload alive ***\n");
+
+	if (fdt_open((const void *)fdt_pa, &f) != 0) {
+		dc_puts(&u, "bm-ane-rung0: x0 is not an FDT (magic check failed); halting\n");
+		return;
+	}
+	dc_puts(&u, "bm-ane-rung0: FDT at 0x");
+	{
+		struct dc_uart *up = &u;
+		bmn_hex(uart_puts, up, fdt_pa, 0);
+	}
+	dc_putc(&u, '\n');
+
+	if (bmn_dump_ane(&f, uart_puts, &u) == 0)
+		dc_puts(&u, "bm-ane-rung0: no ane@ nodes in the handed FDT\n");
+
+	bmn_rung1_psd(&f, &u);
+	bmn_rung2_read(&f, &u);
+	bmn_rung3_dart(&f, &u);
+
+	dc_puts(&u, "bm-ane-rung0: done, parked\n");
+}
