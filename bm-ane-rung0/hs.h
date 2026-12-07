@@ -12,7 +12,7 @@
 #include "bus.h"
 #include "dump.h"
 
-#define HS_SCRATCH(i)	(0x24 + (i) * 4)	/* in the asc window */
+#define HS_SCRATCH(i)	(0x18a0024 + (i) * 4)	/* engine window */
 
 #define HS_READY	0x08042006u	/* SCRATCH7: firmware ready */
 #define HS_WAKE		0xf7fbdff9u	/* SCRATCH7: wake word */
