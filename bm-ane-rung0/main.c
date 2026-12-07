@@ -22,6 +22,7 @@
 #include "bus_mmio.h"
 #include "psd.h"
 #include "eng.h"
+#include "dart.h"
 
 register u64 fdt_pa asm("x19");
 
@@ -108,6 +109,49 @@ static void bmn_rung2_read(struct fdt *f, struct dc_uart *u)
 	dc_puts(u, "rung2: done\n");
 }
 
+/* Rung 3 (diagnostic half): resolve each engine's iommus phandle+stream
+ * pairs to their iommu@ DART instances and dump the shared low cluster —
+ * ERROR latch first (a landed DART fault hangs the SoC on the next engine
+ * read). Reads only; the page-table build follows on its own commit. */
+static void bmn_rung3_dart(struct fdt *f, struct dc_uart *u)
+{
+	int after = -1, node;
+
+	dc_puts(u, "rung3: DART diagnostic\n");
+	while ((node = fdt_node_offset_by_prefix(f, "ane@", after)) >= 0) {
+		int ilen = 0;
+		const u8 *iommus = fdt_getprop(f, node, "iommus", &ilen);
+
+		after = node;
+		for (int i = 0; i + 8 <= ilen; i += 8) {
+			u32 ph = fdt_ld32(iommus + i);
+			u32 sid = fdt_ld32(iommus + i + 4);
+			int ino = fdt_node_offset_by_phandle(f, ph);
+			int rlen = 0;
+			const u8 *rreg = ino >= 0 ? fdt_getprop(f, ino, "reg", &rlen) : 0;
+			const char *inm = ino >= 0 ? fdt_node_name(f, ino) : "?";
+
+			if (!rreg || rlen < 8) {
+				dc_puts(u, "  iommu phandle 0x");
+				bmn_hex(uart_puts, u, ph, 0);
+				dc_puts(u, ": node/reg unresolved\n");
+				continue;
+			}
+			{
+				struct bmn_bus db;
+				u64 base = fdt_ld64(rreg);
+
+				bmn_bus_mmio_init(&db, base);
+				dc_puts(u, "  sid 0x");
+				bmn_hex(uart_puts, u, sid, 0);
+				dc_putc(&*u, '\n');
+				bmn_dart_dump(&db, inm, base, uart_puts, u);
+			}
+		}
+	}
+	dc_puts(u, "rung3: done\n");
+}
+
 void bmn_main(void)
 {
 	struct dc_uart u;
@@ -132,6 +176,7 @@ void bmn_main(void)
 
 	bmn_rung1_psd(&f, &u);
 	bmn_rung2_read(&f, &u);
+	bmn_rung3_dart(&f, &u);
 
 	dc_puts(&u, "bm-ane-rung0: done, parked\n");
 }

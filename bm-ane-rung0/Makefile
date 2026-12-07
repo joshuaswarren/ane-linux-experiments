@@ -13,7 +13,7 @@ CFLAGS := -ffreestanding -nostdlib -Os -fno-stack-protector -fno-pic -fno-pie \
 HOSTCC ?= gcc
 HOSTCFLAGS := -O2 -Wall -Wextra
 
-PAYLOAD_OBJS := entry.o main.o fdt.o dump.o psd.o eng.o
+PAYLOAD_OBJS := entry.o main.o fdt.o dump.o psd.o eng.o dart.o
 
 all: payload.bin
 
@@ -57,11 +57,21 @@ test_eng.o: test_eng.c
 host_eng.o: eng.c
 	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
 
-check: test_host test_psd test_eng
+# Rung-3 DART diagnostic test: capturing bus, ERROR-first + read-only.
+test_dart: test_dart.o host_dart.o host_dump.o host_fdt.o
+	$(HOSTCC) $(HOSTCFLAGS) -o $@ $^
+
+test_dart.o: test_dart.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+host_dart.o: dart.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+
+check: test_host test_psd test_eng test_dart
 	./test_host testdata-t8152-graft.dtb
 	./test_psd
 	./test_eng
+	./test_dart
 
 clean:
-	rm -f *.o payload.elf payload.bin test_host test_psd test_eng
+	rm -f *.o payload.elf payload.bin test_host test_psd test_eng test_dart
 .PHONY: all check clean

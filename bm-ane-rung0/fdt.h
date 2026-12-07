@@ -36,6 +36,8 @@ int fdt_iter_next(struct fdt *f, struct fdt_iter *it);
 const char *fdt_node_name(struct fdt *f, int offset);
 int fdt_node_offset_by_name(struct fdt *f, const char *name);
 int fdt_node_offset_by_prefix(struct fdt *f, const char *prefix, int start_after);
+/* Node whose "phandle" property equals @phandle, or -1. */
+int fdt_node_offset_by_phandle(struct fdt *f, u32 phandle);
 
 /* Property lookup: returns the property's value pointer and byte length in
  * @len (may be NULL), or NULL when absent. */

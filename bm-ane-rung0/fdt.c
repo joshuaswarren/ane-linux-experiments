@@ -182,6 +182,22 @@ int fdt_node_offset_by_name(struct fdt *f, const char *name)
 	return -1;
 }
 
+int fdt_node_offset_by_phandle(struct fdt *f, u32 phandle)
+{
+	struct fdt_iter it;
+	int off;
+
+	fdt_iter_init(f, &it);
+	while ((off = fdt_iter_next(f, &it)) >= 0) {
+		int len = 0;
+		const u8 *p = fdt_getprop(f, off, "phandle", &len);
+
+		if (p && len >= 4 && fdt_ld32(p) == phandle)
+			return off;
+	}
+	return -1;
+}
+
 int fdt_node_offset_by_prefix(struct fdt *f, const char *prefix, int start_after)
 {
 	struct fdt_iter it;
