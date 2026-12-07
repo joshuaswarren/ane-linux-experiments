@@ -13,7 +13,7 @@ CFLAGS := -ffreestanding -nostdlib -Os -fno-stack-protector -fno-pic -fno-pie \
 HOSTCC ?= gcc
 HOSTCFLAGS := -O2 -Wall -Wextra
 
-PAYLOAD_OBJS := entry.o main.o fdt.o dump.o psd.o
+PAYLOAD_OBJS := entry.o main.o fdt.o dump.o psd.o eng.o
 
 all: payload.bin
 
@@ -48,10 +48,20 @@ test_psd.o: test_psd.c
 host_psd.o: psd.c
 	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
 
-check: test_host test_psd
+# Rung-2 engine read-set test: capturing bus, order+offset + no-writes.
+test_eng: test_eng.o host_eng.o host_dump.o host_fdt.o
+	$(HOSTCC) $(HOSTCFLAGS) -o $@ $^
+
+test_eng.o: test_eng.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+host_eng.o: eng.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+
+check: test_host test_psd test_eng
 	./test_host testdata-t8152-graft.dtb
 	./test_psd
+	./test_eng
 
 clean:
-	rm -f *.o payload.elf payload.bin test_host test_psd
+	rm -f *.o payload.elf payload.bin test_host test_psd test_eng
 .PHONY: all check clean

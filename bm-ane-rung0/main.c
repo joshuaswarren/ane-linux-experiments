@@ -8,9 +8,10 @@
  * All device writes go through the data window; posted writes are not used.
  *
  * Rung 0 touches no ANE registers at all: it proves the loader->payload
- * hand-off and the UART path only. Rung 1 then runs the PSD power-on
- * handshake on each engine's two PSD slots (request P0_RUN, poll VALID,
- * read STATUS to convergence) — the first MMIO writes of the ladder.
+ * hand-off and the UART path only. Rung 1 runs the PSD power-on handshake
+ * on each engine's two PSD slots; rung 2 reads the engine read set
+ * (CPU_STATUS/SCRATCH/IPI-pending/RVBAR, reads only) to prove the
+ * non-posted mapping before any engine write is ever attempted.
  */
 
 #include "types.h"
@@ -20,6 +21,7 @@
 #include "bus.h"
 #include "bus_mmio.h"
 #include "psd.h"
+#include "eng.h"
 
 register u64 fdt_pa asm("x19");
 
@@ -81,6 +83,31 @@ static void bmn_rung1_psd(struct fdt *f, struct dc_uart *u)
 	dc_puts(u, "rung1: done\n");
 }
 
+/* Rung 2: engine read set. asc = reg idx 0, rvbar = reg idx 1; all reads,
+ * no writes — proves the non-posted mapping before any engine write is
+ * ever attempted. */
+static void bmn_rung2_read(struct fdt *f, struct dc_uart *u)
+{
+	int after = -1, node;
+
+	dc_puts(u, "rung2: engine read set\n");
+	while ((node = fdt_node_offset_by_prefix(f, "ane@", after)) >= 0) {
+		int len = 0;
+		const u8 *reg = fdt_getprop(f, node, "reg", &len);
+		struct bmn_bus asc, rvbar;
+
+		after = node;
+		if (!reg || 2 * 16 > len) {
+			dc_puts(u, "  reg windows missing\n");
+			continue;
+		}
+		bmn_bus_mmio_init(&asc, fdt_ld64(reg));
+		bmn_bus_mmio_init(&rvbar, fdt_ld64(reg + 16));
+		bmn_eng_dump(&asc, &rvbar, fdt_node_name(f, node), uart_puts, u);
+	}
+	dc_puts(u, "rung2: done\n");
+}
+
 void bmn_main(void)
 {
 	struct dc_uart u;
@@ -104,6 +131,7 @@ void bmn_main(void)
 		dc_puts(&u, "bm-ane-rung0: no ane@ nodes in the handed FDT\n");
 
 	bmn_rung1_psd(&f, &u);
+	bmn_rung2_read(&f, &u);
 
 	dc_puts(&u, "bm-ane-rung0: done, parked\n");
 }
