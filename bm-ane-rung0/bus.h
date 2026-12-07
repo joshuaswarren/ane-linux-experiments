@@ -12,6 +12,11 @@
 struct bmn_bus {
 	u32 (*rd)(struct bmn_bus *b, u64 off);
 	void (*wr)(struct bmn_bus *b, u64 off, u32 v);
+	/* Optional paired 16-byte access (a single ldp/stp on the payload).
+	 * NULL falls back to four ordered word accesses — the same shape
+	 * ane_h18 uses off arm64, where the last word read still pops RX. */
+	void (*rd16)(struct bmn_bus *b, u64 off, u32 w[4]);
+	void (*wr16)(struct bmn_bus *b, u64 off, const u32 w[4]);
 	void *ctx;
 };
 
@@ -23,6 +28,26 @@ static inline u32 bmn_rd(struct bmn_bus *b, u64 off)
 static inline void bmn_wr(struct bmn_bus *b, u64 off, u32 v)
 {
 	b->wr(b, off, v);
+}
+
+static inline void bmn_ld16(struct bmn_bus *b, u64 off, u32 w[4])
+{
+	if (b->rd16) {
+		b->rd16(b, off, w);
+		return;
+	}
+	for (int i = 0; i < 4; i++)
+		w[i] = bmn_rd(b, off + 4 * i);
+}
+
+static inline void bmn_st16(struct bmn_bus *b, u64 off, const u32 w[4])
+{
+	if (b->wr16) {
+		b->wr16(b, off, w);
+		return;
+	}
+	for (int i = 0; i < 4; i++)
+		bmn_wr(b, off + 4 * i, w[i]);
 }
 
 /* Bounded spin-poll: read @off until (v & mask) == want or the budget runs

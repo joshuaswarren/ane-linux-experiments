@@ -1,8 +1,9 @@
-# bm-ane-rung0 — bare-metal ANE rungs 0–4 payload (BMN-PAY-1)
+# bm-ane-rung0 — bare-metal ANE rungs 0–5 payload (BMN-PAY-1)
 
 Stage-2 payload for the bare-metal ANE ladder on T8152: alive + device-tree
 dump over DockChannel UART, then the PSD power-on handshake, the engine
-read set, the DART diagnostic and the postoffice surface scan. Rung 0
+read set, the DART diagnostic, the postoffice surface scan and the RTKit
+exchange. Rung 0
 touches no ANE registers — it proves the loader→payload hand-off, the
 UART console, and the FDT parse every later rung reuses.
 
@@ -41,7 +42,15 @@ link.
   alias bank channel `2 * msgbox-mailbox-num`. The OUTBOX words are
   never read: the last word read pops the firmware's message, so a
   diagnostic that touched them could consume the first HELLO. Reads
-  only; the RTKit handshake itself is the next rung.
+  only.
+- **rung 5** (`rtkit.c`): the RTKit exchange — polls the three candidate
+  channels `{num, 2*num, 2*num+1}` plus the alias channel `2*num` at
+  `+0x10000`, answers HELLO (RTK version 12) and EPMAP (ack + MORE/last
+  echo), sends STARTEP for the system endpoints after the last EPMAP,
+  and answers IOP_PWR_ACK PWR_ON with SET_AP_PWR_STATE PWR_ON. Message
+  words and ordering mirror `ane_h18_rtkit_step` exactly; replies queue
+  when no TX slot is free. First writes past the rung-1 PSD handshake —
+  TX inbox stores only, still bounded.
 
 Register values are cited to `docs/baremetal-ane-node-register-map.md`
 (wAY's BMN-REG-1 desk pass). Every device access goes through `bmn_bus`
@@ -67,13 +76,19 @@ rung4: postoffice diagnostic
   ane@419600000 postoffice:
     ch0 STATUS = 0x........ (rx=0 tx_free=0)   [ch1, ch2 same shape]
     alias ch24 STATUS = 0x........             [2*num=0x18 for ANE0]
+rung5: RTKit exchange
+  ane@419600000:
+    rtk: candidates ch12/ch24/ch25 + alias ch24
+    rtk alias rx msg0=0x........ msg1=0x........  [per pending message]
+    rtk  tx msg0=0x........ msg1=0x0             [per reply]
+    rtk: N messages, M sent, hello=1 ap_on=1
 bm-ane-rung0: done, parked
 ```
 
 ## Build + host test
 
 ```
-make            # payload.bin (aarch64 flat image, ~8 KB)
+make            # payload.bin (aarch64 flat image, ~147 KB incl. stack)
 make check      # x86 host test: same fdt.c+dump.c vs a captured M6 prepared
                 # tree (testdata-t8152-graft.dtb, graft-v6)
 ```

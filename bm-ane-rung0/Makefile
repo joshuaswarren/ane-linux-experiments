@@ -13,7 +13,7 @@ CFLAGS := -ffreestanding -nostdlib -Os -fno-stack-protector -fno-pic -fno-pie \
 HOSTCC ?= gcc
 HOSTCFLAGS := -O2 -Wall -Wextra
 
-PAYLOAD_OBJS := entry.o main.o fdt.o dump.o psd.o eng.o dart.o po.o
+PAYLOAD_OBJS := entry.o main.o fdt.o dump.o psd.o eng.o dart.o po.o rtkit.o
 
 all: payload.bin
 
@@ -75,18 +75,28 @@ test_po.o: test_po.c
 host_po.o: po.c
 	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
 
+# Rung-5 RTKit test: scripted mailbox (RX pop, TX free slots) + state machine.
+test_rtkit: test_rtkit.o host_rtkit.o host_dump.o host_fdt.o
+	$(HOSTCC) $(HOSTCFLAGS) -o $@ $^
+
+test_rtkit.o: test_rtkit.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+host_rtkit.o: rtkit.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+
 # Fixture: the M6 prepared tree is tracked as .dts and compiled on demand.
 testdata-t8152-graft.dtb: testdata-t8152-graft.dts
 	dtc -q -I dts -O dtb -o $@ $<
 
-check: test_host test_psd test_eng test_dart test_po testdata-t8152-graft.dtb
+check: test_host test_psd test_eng test_dart test_po test_rtkit testdata-t8152-graft.dtb
 	./test_host testdata-t8152-graft.dtb
 	./test_psd
 	./test_eng
 	./test_dart
 	./test_po
+	./test_rtkit
 
 clean:
-	rm -f *.o payload.elf payload.bin test_host test_psd test_eng test_dart test_po
+	rm -f *.o payload.elf payload.bin test_host test_psd test_eng test_dart test_po test_rtkit
 	rm -f testdata-t8152-graft.dtb
 .PHONY: all check clean

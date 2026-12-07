@@ -24,6 +24,9 @@
 #include "eng.h"
 #include "dart.h"
 #include "po.h"
+#include "rtkit.h"
+
+#define RTK_POLLS	64	/* bounded passes over the four mailbox channels */
 
 register u64 fdt_pa asm("x19");
 
@@ -185,6 +188,41 @@ static void bmn_rung4_po(struct fdt *f, struct dc_uart *u)
 	dc_puts(u, "rung4: done\n");
 }
 
+/* Rung 5: the RTKit exchange — first mailbox messages of the ladder.
+ * Polls the three candidate channels {num, 2*num, 2*num+1} plus the
+ * alias channel 2*num at +0x10000 (the handshake channel ane_h18 uses),
+ * answers HELLO/EPMAP with the module's reply words, starts the system
+ * endpoints after the last EPMAP, and answers IOP_PWR_ACK with AP
+ * power-on. Bounded passes; whatever the firmware never sends shows as
+ * zero messages and costs nothing. */
+static void bmn_rung5_rtkit(struct fdt *f, struct dc_uart *u)
+{
+	int after = -1, node;
+
+	dc_puts(u, "rung5: RTKit exchange\n");
+	while ((node = fdt_node_offset_by_prefix(f, "ane@", after)) >= 0) {
+		int len = 0, nlen = 0;
+		const u8 *reg = fdt_getprop(f, node, "reg", &len);
+		const u8 *num = fdt_getprop(f, node, "msgbox-mailbox-num", &nlen);
+		struct bmn_bus mbox;
+
+		after = node;
+		if (!reg || 3 * 16 > len) {
+			dc_puts(u, "  ");
+			dc_puts(u, fdt_node_name(f, node));
+			dc_puts(u, ": mbox reg window missing\n");
+			continue;
+		}
+		dc_puts(u, "  ");
+		dc_puts(u, fdt_node_name(f, node));
+		dc_puts(u, ":\n");
+		bmn_bus_mmio_init(&mbox, fdt_ld64(reg + 2 * 16));
+		bmn_rtk_run(&mbox, num && nlen >= 4 ? fdt_ld32(num) : 0,
+			    RTK_POLLS, uart_puts, u);
+	}
+	dc_puts(u, "rung5: done\n");
+}
+
 void bmn_main(void)
 {
 	struct dc_uart u;
@@ -211,6 +249,7 @@ void bmn_main(void)
 	bmn_rung2_read(&f, &u);
 	bmn_rung3_dart(&f, &u);
 	bmn_rung4_po(&f, &u);
+	bmn_rung5_rtkit(&f, &u);
 
 	dc_puts(&u, "bm-ane-rung0: done, parked\n");
 }
