@@ -25,6 +25,7 @@
 #include "dart.h"
 #include "dartmap.h"
 #include "hs.h"
+#include "chan.h"
 #include "po.h"
 #include "rtkit.h"
 
@@ -381,6 +382,58 @@ static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
 		dc_puts(u, "    table=0x");
 		bmn_hex(uart_puts, u, table, 0);
 		dc_putc(&*u, '\n');
+		if (!table)
+			continue;
+
+		/* rung 8 (chained): the table must sit in a surface we
+		 * mapped — resolve it to a CPU pointer, validate the 8
+		 * entries, mark the H2T slots host-owned, SCRATCH3. */
+		{
+			u8 *tv = 0;
+			u64 ti = 0, ts = 0;
+			struct bmn_chan ch;
+
+			if (table >= hs.pool_iova &&
+			    table < hs.pool_iova + HS_POOL_SIZE) {
+				tv = bmn_hs_pool; ti = hs.pool_iova;
+				ts = HS_POOL_SIZE;
+			} else if (table >= hs.ipc_iova &&
+				   table < hs.ipc_iova + hs.ipc_size) {
+				tv = bmn_hs_ipc; ti = hs.ipc_iova;
+				ts = hs.ipc_size;
+			} else if (hs.heap_size && table >= hs.heap_iova &&
+				   table < hs.heap_iova + hs.heap_size) {
+				tv = bmn_hs_heap; ti = hs.heap_iova;
+				ts = hs.heap_size;
+			}
+			if (!tv) {
+				dc_puts(u, "    table outside our surfaces\n");
+				continue;
+			}
+			rc = bmn_chan_parse(tv, ti, ts, table, &ch);
+			if (rc) {
+				dc_puts(u, "    chan parse refused rc=");
+				bmn_dec(uart_puts, u, -rc);
+				dc_putc(&*u, '\n');
+				continue;
+			}
+			for (int j = 0; j < CH_COUNT; j++) {
+				dc_puts(u, "    ch ");
+				bmn_dec(uart_puts, u, j);
+				dc_puts(u, " ");
+				dc_puts(u, ch.names[j]);
+				dc_puts(u, " type ");
+				bmn_dec(uart_puts, u, ch.rings[j].type);
+				dc_puts(u, " bit ");
+				bmn_dec(uart_puts, u, ch.rings[j].bit);
+				dc_puts(u, " slots 0x");
+				bmn_hex(uart_puts, u, ch.rings[j].slots, 0);
+				dc_putc(&*u, '\n');
+			}
+			bmn_chan_own(&ch);
+			dc_puts(u, "    SCRATCH3 ");
+			dc_puts(u, bmn_chan_ready(&asc, 4000) ? "stuck\n" : "cleared\n");
+		}
 	}
 	dc_puts(u, "rung7: done\n");
 }

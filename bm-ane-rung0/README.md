@@ -91,6 +91,8 @@ rung7: init-block handshake
     plan refused rc=N       [if not READY / over limits]
     hs SCRATCH0=0x........ SCRATCH1=0x........ SCRATCH7=0x........  [per change]
     table=0x........
+    ch N IO type 0 bit 0 slots 0x..      [rung 8, per table entry]
+    SCRATCH3 cleared
 bm-ane-rung0: done, parked
 ```
 
