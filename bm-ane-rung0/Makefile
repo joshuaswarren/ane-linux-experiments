@@ -66,7 +66,11 @@ test_dart.o: test_dart.c
 host_dart.o: dart.c
 	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
 
-check: test_host test_psd test_eng test_dart
+# Fixture: the M6 prepared tree is tracked as .dts and compiled on demand.
+testdata-t8152-graft.dtb: testdata-t8152-graft.dts
+	dtc -q -I dts -O dtb -o $@ $<
+
+check: test_host test_psd test_eng test_dart testdata-t8152-graft.dtb
 	./test_host testdata-t8152-graft.dtb
 	./test_psd
 	./test_eng
@@ -74,4 +78,5 @@ check: test_host test_psd test_eng test_dart
 
 clean:
 	rm -f *.o payload.elf payload.bin test_host test_psd test_eng test_dart
+	rm -f testdata-t8152-graft.dtb
 .PHONY: all check clean
