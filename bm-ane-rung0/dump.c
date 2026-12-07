@@ -33,6 +33,24 @@ void bmn_hex(bmn_puts_fn out, void *ctx, u64 v, int width)
 	out(ctx, buf);
 }
 
+void bmn_dec(bmn_puts_fn out, void *ctx, u64 v)
+{
+	char buf[21];
+	int i = 0;
+
+	do {
+		buf[i++] = '0' + v % 10;
+		v /= 10;
+	} while (v);
+	for (int lo = 0, hi = i - 1; lo < hi; lo++, hi--) {
+		char t = buf[lo];
+
+		buf[lo] = buf[hi];
+		buf[hi] = t;
+	}
+	out(ctx, buf);
+}
+
 static void puts3(bmn_puts_fn o, void *c, const char *a, const char *b, const char *d)
 {
 	o(c, a);

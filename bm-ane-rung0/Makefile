@@ -13,7 +13,7 @@ CFLAGS := -ffreestanding -nostdlib -Os -fno-stack-protector -fno-pic -fno-pie \
 HOSTCC ?= gcc
 HOSTCFLAGS := -O2 -Wall -Wextra
 
-PAYLOAD_OBJS := entry.o main.o fdt.o dump.o psd.o eng.o dart.o
+PAYLOAD_OBJS := entry.o main.o fdt.o dump.o psd.o eng.o dart.o po.o
 
 all: payload.bin
 
@@ -66,17 +66,27 @@ test_dart.o: test_dart.c
 host_dart.o: dart.c
 	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
 
+# Rung-4 postoffice test: capturing bus, STATUS-only + no-writes + no OUTBOX.
+test_po: test_po.o host_po.o host_dump.o host_fdt.o
+	$(HOSTCC) $(HOSTCFLAGS) -o $@ $^
+
+test_po.o: test_po.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+host_po.o: po.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+
 # Fixture: the M6 prepared tree is tracked as .dts and compiled on demand.
 testdata-t8152-graft.dtb: testdata-t8152-graft.dts
 	dtc -q -I dts -O dtb -o $@ $<
 
-check: test_host test_psd test_eng test_dart testdata-t8152-graft.dtb
+check: test_host test_psd test_eng test_dart test_po testdata-t8152-graft.dtb
 	./test_host testdata-t8152-graft.dtb
 	./test_psd
 	./test_eng
 	./test_dart
+	./test_po
 
 clean:
-	rm -f *.o payload.elf payload.bin test_host test_psd test_eng test_dart
+	rm -f *.o payload.elf payload.bin test_host test_psd test_eng test_dart test_po
 	rm -f testdata-t8152-graft.dtb
 .PHONY: all check clean

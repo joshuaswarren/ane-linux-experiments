@@ -23,6 +23,7 @@
 #include "psd.h"
 #include "eng.h"
 #include "dart.h"
+#include "po.h"
 
 register u64 fdt_pa asm("x19");
 
@@ -152,6 +153,38 @@ static void bmn_rung3_dart(struct fdt *f, struct dc_uart *u)
 	dc_puts(u, "rung3: done\n");
 }
 
+/* Rung 4 (diagnostic half): the postoffice window, reg idx 2. For each
+ * engine read the three candidate channels' STATUS words and the alias
+ * bank channel's (2 * msgbox-mailbox-num); the OUTBOX words stay
+ * untouched — the last word read pops the firmware's message, so even a
+ * stray diagnostic read could consume a HELLO. The RTKit HELLO
+ * constants in po.h are what the first live exchange must confirm; this
+ * rung only proves the mailbox surface reads sane. Reads only. */
+static void bmn_rung4_po(struct fdt *f, struct dc_uart *u)
+{
+	int after = -1, node;
+
+	dc_puts(u, "rung4: postoffice diagnostic\n");
+	while ((node = fdt_node_offset_by_prefix(f, "ane@", after)) >= 0) {
+		int len = 0, nlen = 0;
+		const u8 *reg = fdt_getprop(f, node, "reg", &len);
+		const u8 *num = fdt_getprop(f, node, "msgbox-mailbox-num", &nlen);
+		struct bmn_bus mbox;
+
+		after = node;
+		if (!reg || 3 * 16 > len) {
+			dc_puts(u, "  ");
+			dc_puts(u, fdt_node_name(f, node));
+			dc_puts(u, ": mbox reg window missing\n");
+			continue;
+		}
+		bmn_bus_mmio_init(&mbox, fdt_ld64(reg + 2 * 16));
+		bmn_po_scan(&mbox, num && nlen >= 4 ? fdt_ld32(num) : 0,
+			    fdt_node_name(f, node), uart_puts, u);
+	}
+	dc_puts(u, "rung4: done\n");
+}
+
 void bmn_main(void)
 {
 	struct dc_uart u;
@@ -177,6 +210,7 @@ void bmn_main(void)
 	bmn_rung1_psd(&f, &u);
 	bmn_rung2_read(&f, &u);
 	bmn_rung3_dart(&f, &u);
+	bmn_rung4_po(&f, &u);
 
 	dc_puts(&u, "bm-ane-rung0: done, parked\n");
 }

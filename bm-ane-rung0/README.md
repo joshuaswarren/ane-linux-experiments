@@ -1,9 +1,10 @@
-# bm-ane-rung0 — bare-metal ANE rungs 0–2 payload (BMN-PAY-1)
+# bm-ane-rung0 — bare-metal ANE rungs 0–4 payload (BMN-PAY-1)
 
 Stage-2 payload for the bare-metal ANE ladder on T8152: alive + device-tree
-dump over DockChannel UART, then the PSD power-on handshake and the engine
-read set. Rung 0 touches no ANE registers — it proves the loader→payload
-hand-off, the UART console, and the FDT parse every later rung reuses.
+dump over DockChannel UART, then the PSD power-on handshake, the engine
+read set, the DART diagnostic and the postoffice surface scan. Rung 0
+touches no ANE registers — it proves the loader→payload hand-off, the
+UART console, and the FDT parse every later rung reuses.
 
 ## Entry ABI (verified against aura kboot.c + chainload.h)
 
@@ -31,6 +32,16 @@ link.
   `VALID`, read `STATUS` to convergence. First MMIO writes of the ladder.
 - **rung 2** (`eng.c`): engine read set — `CPU_CONTROL`/`CPU_STATUS`/
   `ASC_STATUS`/`SCRATCH[0..7]`/`IPI_PENDING`/`RVBAR`, reads only.
+- **rung 3** (`dart.c`): DART diagnostic — each engine's `iommus`
+  phandle+stream pairs resolved to their iommu@ instances, ERROR latch
+  first (a landed DART fault hangs the SoC on the next engine read),
+  then the shared low cluster. Reads only.
+- **rung 4** (`po.c`): postoffice surface scan — the `mbox` window
+  (reg idx 2), STATUS words of the three candidate channels plus the
+  alias bank channel `2 * msgbox-mailbox-num`. The OUTBOX words are
+  never read: the last word read pops the firmware's message, so a
+  diagnostic that touched them could consume the first HELLO. Reads
+  only; the RTKit handshake itself is the next rung.
 
 Register values are cited to `docs/baremetal-ane-node-register-map.md`
 (wAY's BMN-REG-1 desk pass). Every device access goes through `bmn_bus`
@@ -50,6 +61,12 @@ rung1: PSD power-on
   ane@419600000 psd0 @0x303a11e00: RUN (status 0x...)   [per slot]
 rung2: engine read set
   ane@419600000: CPU_CONTROL/CPU_STATUS/ASC_STATUS/SCRATCH*/IPI_PEND/RVBAR
+rung3: DART diagnostic
+  sid 0x... per iommus pair: ERROR latch + shared low cluster
+rung4: postoffice diagnostic
+  ane@419600000 postoffice:
+    ch0 STATUS = 0x........ (rx=0 tx_free=0)   [ch1, ch2 same shape]
+    alias ch24 STATUS = 0x........             [2*num=0x18 for ANE0]
 bm-ane-rung0: done, parked
 ```
 
