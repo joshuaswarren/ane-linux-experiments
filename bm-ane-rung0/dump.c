@@ -42,6 +42,7 @@ void bmn_dec(bmn_puts_fn out, void *ctx, u64 v)
 		buf[i++] = '0' + v % 10;
 		v /= 10;
 	} while (v);
+	buf[i] = 0;
 	for (int lo = 0, hi = i - 1; lo < hi; lo++, hi--) {
 		char t = buf[lo];
 
