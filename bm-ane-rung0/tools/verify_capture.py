@@ -42,14 +42,12 @@ def main(path: str, expect_build: str | None = None) -> int:
     ok &= check("ane nodes", m is not None and int(m.group(1)) >= 1,
                 m.group(0) if m else "banner missing")
     ok &= check("rung1 PSD", "rung1: PSD power-on" in log)
-    ok &= check("rung7 done", "rung7: done" in log)
-    # M6/T8152 has two ane@ nodes; a rung13 "skip" means an engine
-    # failed bring-up — a real regression, not an optional rung.
-    ok &= check("rung13 done", "rung13: done" in log)
-    # rung 14 re-reads each engine's status words post-submit; it always
-    # prints, so presence only proves the probe ran — the words themselves
-    # are receipt evidence for the quarantine question.
-    ok &= check("rung14 done", "rung14: done" in log)
+    # Every rung main() calls prints an unconditional "rungN: done"; a rung
+    # that bails mid-way leaves no marker, so the full set is asserted, not
+    # just the endpoints. Rungs 8-12 emit no marker — rung10+12 coverage
+    # comes through the RESULT submits count below.
+    for n in (1, 2, 3, 4, 5, 6, 7, 13, 14):
+        ok &= check(f"rung{n} done", f"rung{n}: done" in log)
     # Cross-check: every engine rung 2 probed must reappear in rung 14's
     # list. An engine that drops out after concurrent submit is the
     # quarantine signature; a silent skip would pass "rung14 done" alone.
