@@ -307,6 +307,14 @@ static u8 bmn_prog_arena[0x100000] __attribute__((aligned(16384)));
 static u64 bmn_prog_used;
 static u64 rung11_ref[ANEP_MAX_IO];
 static int rung11_ref_set;
+/* rung11/12 rollup counters: the capture is the receipt, so the
+ * per-surface match=/gold= prints fold into one RESULT line a reader
+ * (or a log grep) can verdict on without decoding every io line. */
+static u32 rung11_cmp_slots;	/* dir==1 slots compared vs ref run */
+static u32 rung11_cmp_bad;	/* digest mismatches vs ref run */
+static u32 rung11_gold_bad;	/* q0 pack, digest != driver receipt */
+static u32 rung_prog_submits;	/* bmn_prog_run calls attempted */
+static u32 rung_prog_fail;	/* nonzero rc */
 
 extern const u8 bmn_prog_pack_blob[];
 extern const u32 bmn_prog_pack_n;
@@ -367,14 +375,19 @@ static void rung11_dump(struct dc_uart *u, const struct bmn_prog_surfaces *sf)
 			if (!rung11_ref_set) {
 				rung11_ref[k] = h;
 			} else {
+				const int same = h == rung11_ref[k];
+
 				dc_puts(u, " match=");
-				bmn_dec(uart_puts, u,
-					h == rung11_ref[k] ? 1 : 0);
+				bmn_dec(uart_puts, u, same);
+				rung11_cmp_slots++;
+				rung11_cmp_bad += !same;
 			}
 			if (q0 && h == Q0_OUT_FNV)
 				dc_puts(u, " gold=1");
-			else if (q0)
+			else if (q0) {
 				dc_puts(u, " gold=0");
+				rung11_gold_bad++;
+			}
 		}
 		dc_putc(&*u, '\n');
 	}
@@ -677,6 +690,8 @@ static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
 					dc_puts(u, " rc=");
 					bmn_dec(uart_puts, u, -rc);
 					dc_putc(&*u, '\n');
+					rung_prog_submits++;
+					rung_prog_fail += rc != 0;
 					/* rung11: on a clean run read each io surface
 					 * back and print an FNV-1a-64 digest + head
 					 * bytes; dir==1 is the output to compare
@@ -714,12 +729,27 @@ static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
 						dc_puts(u, " rc=");
 						bmn_dec(uart_puts, u, -rc);
 						dc_putc(&*u, '\n');
+						rung_prog_submits++;
+						rung_prog_fail += rc != 0;
 						if (!rc)
 							rung11_dump(u, &sf);
 					}
 				}
 			}
 		}
+	}
+	if (rung_prog_submits) {
+		dc_puts(u, "rung11/12 RESULT submits=");
+		bmn_dec(uart_puts, u, rung_prog_submits);
+		dc_puts(u, " submit_rc=");
+		bmn_dec(uart_puts, u, rung_prog_fail);
+		dc_puts(u, " cmp=");
+		bmn_dec(uart_puts, u, rung11_cmp_slots);
+		dc_puts(u, " mismatch=");
+		bmn_dec(uart_puts, u, rung11_cmp_bad);
+		dc_puts(u, " gold_bad=");
+		bmn_dec(uart_puts, u, rung11_gold_bad);
+		dc_putc(&*u, '\n');
 	}
 	dc_puts(u, "rung7: done\n");
 }
