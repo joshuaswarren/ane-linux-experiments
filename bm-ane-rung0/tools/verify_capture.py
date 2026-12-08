@@ -24,12 +24,20 @@ def check(name: str, ok: bool, detail: str = "") -> bool:
     return ok
 
 
-def main(path: str) -> int:
+def main(path: str, expect_build: str | None = None) -> int:
     blob = open(path, "rb").read()
     log = text(blob)
     ok = True
 
     ok &= check("alive", "bm-ane-rung0 payload alive" in log)
+    # Build tag proves which payload ran; pass the expected value from
+    # payload.buildid as argv[2] to pin the capture to a specific build.
+    bid = re.search(r"payload alive BUILD=([0-9a-f]+)", log)
+    if expect_build:
+        ok &= check("build id", bid is not None and bid.group(1) == expect_build,
+                    bid.group(0) if bid else "no BUILD= tag in banner")
+    elif bid:
+        print(f"INFO build {bid.group(1)}")
     m = re.search(r"ane nodes found = (\d+)", log)
     ok &= check("ane nodes", m is not None and int(m.group(1)) >= 1,
                 m.group(0) if m else "banner missing")
@@ -81,7 +89,7 @@ def main(path: str) -> int:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3):
         print(__doc__)
         sys.exit(2)
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(sys.argv[1], sys.argv[2] if len(sys.argv) == 3 else None))

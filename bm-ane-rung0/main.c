@@ -33,6 +33,10 @@
 
 #define RTK_POLLS	64	/* bounded passes over the four mailbox channels */
 
+#ifndef BMN_BUILD_ID
+#define BMN_BUILD_ID "dev"
+#endif
+
 register u64 fdt_pa asm("x19");
 
 /* DockChannel data window on the M6's prepared tree; the payload also parses
@@ -1146,7 +1150,7 @@ void bmn_main(void)
 	struct fdt f;
 
 	dc_uart_init(&u, DC_DATA_BASE);
-	dc_puts(&u, "\n*** bm-ane-rung0 payload alive ***\n");
+	dc_puts(&u, "\n*** bm-ane-rung0 payload alive BUILD=" BMN_BUILD_ID " ***\n");
 
 	if (fdt_open((const void *)fdt_pa, &f) != 0) {
 		dc_puts(&u, "bm-ane-rung0: x0 is not an FDT (magic check failed); halting\n");

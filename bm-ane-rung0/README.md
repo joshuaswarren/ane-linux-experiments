@@ -88,7 +88,7 @@ each sequence is unit-verified bit-for-bit before silicon.
 ## Expected output (matches `make check` on the host)
 
 ```
-bm-ane-rung0: alive
+bm-ane-rung0: alive   (banner carries BUILD=<id>, matching payload.buildid)
 serial@30812c000 (apple,dockchannel-uart): reg[0] data: base=0x30812c000 ...
 node ane@419600000: reg[0..4] asc/rvbar/mbox/psd0/psd1, ane-type 0x310,
   mailbox-num 0xc, postoffice present, iommus c2-c5, power-domains 0xc6

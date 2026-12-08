@@ -23,10 +23,20 @@ ifneq ($(wildcard pack_q0.anep),)
 PAYLOAD_OBJS += pack_q0.o
 endif
 
+# Build stamp embedded in the alive banner so a capture receipt proves which
+# payload ran: HEAD + tracked diff + untracked files in this dir + pack blob.
+BUILD_ID := $(shell { \
+	git rev-parse --short=10 HEAD 2>/dev/null; \
+	git status --porcelain . 2>/dev/null; \
+	git diff HEAD -- . 2>/dev/null | sha256sum | cut -c1-12; \
+	[ -f pack_q0.anep ] && sha256sum pack_q0.anep | cut -c1-12; \
+	} | sha256sum | cut -c1-12)
+
 all: payload.bin
 
 payload.bin: payload.elf
 	$(CROSS)objcopy -O binary $< $@
+	echo $(BUILD_ID) > payload.buildid
 	# Sidecar the feed preflight reads for the MachO vmsize field —
 	# m1n1 zero-fills [filesize, vmsize), so the field must equal
 	# __bss_end__ of THIS build, not a frozen constant.
@@ -37,6 +47,8 @@ payload.elf: $(PAYLOAD_OBJS)
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c -o $@ $<
+main.o: main.c
+	$(CC) $(CFLAGS) -DBMN_BUILD_ID='"$(BUILD_ID)"' -MMD -MP -c -o $@ $<
 entry.o: entry.S
 	$(CC) $(CFLAGS) -c -o $@ $<
 pack_q0.o: pack_q0.S pack_q0.anep

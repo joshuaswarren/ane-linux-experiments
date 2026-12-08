@@ -17,3 +17,4 @@ test_iocmd
 pack_q0.anep
 test_prog
 payload.vmsize
+payload.buildid
