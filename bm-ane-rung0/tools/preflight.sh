@@ -17,15 +17,17 @@ HDR_LEN=392          # 0x188 MachO header (vmsize = __bss_end__, payload verbati
 VMSIZE_OFF=64        # SEGMENT_64 vmsize field offset in file
 FILESZ_OFF=80        # SEGMENT_64 filesize field offset in file
 # __bss_end__ for THIS build comes from payload.vmsize (emitted by the
-# build next to payload.bin); the frozen constant was a drift bug waiting
-# for the first bss-growing rung.
+# build next to payload.bin). A missing sidecar used to fall back to the
+# frozen 0xd5c000 — that heals in the wrong direction the first time a
+# bss-growing build loses its sidecar. Fail closed instead: no sidecar,
+# no feed.
 if [ -f "$HOME/scratch/w82-payload.vmsize" ]; then
   _b=$(cat "$HOME/scratch/w82-payload.vmsize" | tr -d '[:space:]')
   [ -n "$_b" ] || { say "empty payload.vmsize"; exit 2; }
   VMSIZE_HEX=$(printf '%016x' "0x$_b" | \
     sed 's/\(..\)\(..\)\(..\)\(..\)\(..\)\(..\)\(..\)\(..\)/\8\7\6\5\4\3\2\1/')
 else
-  VMSIZE_HEX="00c0d50000000000"   # legacy: __bss_end__ = 0xd5c000
+  say "missing payload.vmsize — refusing to guess __bss_end__"; exit 2
 fi
 
 [ -f "$MACHO" ] && [ -f "$PAYLOAD" ] || { say "missing macho or payload"; exit 2; }
