@@ -42,7 +42,7 @@ got=$(dd if="$MACHO" bs=1 skip=$HDR_LEN 2>/dev/null | sha256sum | cut -d' ' -f1)
 # Heal vmsize (in-place)
 if [ "$(field "$MACHO" $VMSIZE_OFF)" != "$VMSIZE_HEX" ]; then
   say "vmsize stale ($(field "$MACHO" $VMSIZE_OFF)) — patching to $VMSIZE_HEX"
-  printf '\x00\xc0\xd5\x00\x00\x00\x00\x00' | \
+  printf "$(echo "$VMSIZE_HEX" | sed 's/\(..\)/\\x\1/g')" | \
     dd of="$MACHO" bs=1 seek=$VMSIZE_OFF conv=notrunc status=none
   [ "$(field "$MACHO" $VMSIZE_OFF)" = "$VMSIZE_HEX" ] || { say "vmsize patch failed"; exit 1; }
 fi
