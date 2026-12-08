@@ -66,4 +66,15 @@ void bmn_chan_poll(struct bmn_bus *eng, struct bmn_iocmd *c);
 int bmn_iocmd(struct bmn_bus *eng, struct bmn_iocmd *c, u16 op, u32 len,
 	      int arg_set, u32 arg, unsigned int polls, u16 *ack);
 
+/* Same, with a command body: body_len bytes land at cmd + len -
+ * body_len (the T6021 tail-copy rule — every body seen starts at +8).
+ * arg_set/arg still write +8 first; a body covering +8 wins. */
+int bmn_iocmd_body(struct bmn_bus *eng, struct bmn_iocmd *c, u16 op,
+		   u32 len, int arg_set, u32 arg, const u8 *body,
+		   u32 body_len, unsigned int polls, u16 *ack);
+
+/* Swap the command block surface: program commands need 0x400 bytes
+ * (ANE_H18_PROG_BLOCK), the rung-9 CSNE commands fit CMD_BLOCK. */
+void bmn_iocmd_buf(struct bmn_iocmd *c, u8 *va, u64 iova, u32 size);
+
 #endif

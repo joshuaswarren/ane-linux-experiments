@@ -27,6 +27,7 @@
 #include "hs.h"
 #include "chan.h"
 #include "iocmd.h"
+#include "prog.h"
 #include "po.h"
 #include "rtkit.h"
 
@@ -298,6 +299,53 @@ static u8 bmn_hs_heap[0x100000] __attribute__((aligned(16384)));
 static u8 bmn_mal_arena[0x100000] __attribute__((aligned(16384)));
 static u64 bmn_mal_used;
 
+/* Rung-10 surfaces: a second 1 MiB bump arena DART-mapped at
+ * 0x3100000 — program section/io surfaces must not collide with
+ * SHAREDMALLOC grants. The pack itself comes from pack_q0.c (weak
+ * defaults: no pack, the rung reports and skips). */
+static u8 bmn_prog_arena[0x100000] __attribute__((aligned(16384)));
+static u64 bmn_prog_used;
+
+#define BMN_PROG_IOVA	0x3100000
+#define PROG_CMD_OFF	0x800		/* pool + this = the 0x400 block */
+#define PROG_TEXT_CONST	0x280		/* matvec's prog_text_const */
+
+__attribute__((weak)) const u8 bmn_prog_pack_blob[1];
+__attribute__((weak)) const u32 bmn_prog_pack_n;
+
+static u8 *bmn_prog_alloc(void *ctx, u64 size, u64 align, u64 *iova)
+{
+	u64 a = (size + align - 1) & ~(align - 1);
+
+	(void)ctx;
+	if (bmn_prog_used + a > sizeof(bmn_prog_arena))
+		return 0;
+	*iova = BMN_PROG_IOVA + bmn_prog_used;
+	bmn_prog_used += a;
+	return bmn_prog_arena + bmn_prog_used - a;
+}
+
+/* iova -> CPU pointer across every surface the firmware was given
+ * (ane_h18_prog_cpu): pool, ipc, heap, mal arena, prog arena. */
+static u8 *bmn_prog_resolve(void *ctx, u64 iova, u32 len)
+{
+	const struct bmn_hs *hs = ctx;
+	struct { u64 iova; u8 *va; u64 size; } w[5] = {
+		{ hs->pool_iova, bmn_hs_pool, HS_POOL_SIZE },
+		{ hs->ipc_iova, bmn_hs_ipc, hs->ipc_size },
+		{ hs->heap_iova, bmn_hs_heap, hs->heap_size },
+		{ 0x3000000, bmn_mal_arena, sizeof(bmn_mal_arena) },
+		{ BMN_PROG_IOVA, bmn_prog_arena, sizeof(bmn_prog_arena) },
+	};
+	int i;
+
+	for (i = 0; i < 5; i++)
+		if (w[i].va && iova >= w[i].iova &&
+		    iova - w[i].iova + len <= w[i].size)
+			return w[i].va + (iova - w[i].iova);
+	return 0;
+}
+
 static u64 bmn_mal_alloc(void *ctx, u64 size)
 {
 	u64 iova, a = (size + 0x3fff) & ~0x3fffULL;
@@ -391,7 +439,9 @@ static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
 		     bmn_pt_map(&pt, hs.heap_iova, (u64)bmn_hs_heap,
 				hs.heap_size, 0)) ||
 		    bmn_pt_map(&pt, 0x3000000, (u64)bmn_mal_arena,
-			       sizeof(bmn_mal_arena), 0)) {
+			       sizeof(bmn_mal_arena), 0) ||
+		    bmn_pt_map(&pt, BMN_PROG_IOVA, (u64)bmn_prog_arena,
+			       sizeof(bmn_prog_arena), 0)) {
 			dc_puts(u, "    surface map failed\n");
 			continue;
 		}
@@ -496,6 +546,62 @@ static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
 				dc_puts(u, " reply+8=0x");
 				bmn_hex(uart_puts, u, ((u32 *)io.cmd_va)[2], 8);
 				dc_putc(&*u, '\n');
+
+				/* rung 10 (chained): first program
+				 * submit — the q0-style pack when one is
+				 * staged (weak pack symbols; the kr packs
+				 * stay out until the 4 MiB blob wedge is
+				 * answered on M6). One unanswered command
+				 * is engine-quarantine territory, so the
+				 * rung only runs inside a Main word. */
+				if (!bmn_prog_pack_n) {
+					dc_puts(u, "    rung10: no pack staged\n");
+				} else {
+					const char *why = 0;
+					struct bmn_anep pd;
+					struct bmn_prog_surfaces sf;
+					u32 prog = 0, proc = 0;
+
+					bmn_prog_used = 0;
+					rc = bmn_anep_parse(bmn_prog_pack_blob,
+							    bmn_prog_pack_n,
+							    &pd, &why);
+					if (rc) {
+						dc_puts(u, "    rung10 pack: ");
+						dc_puts(u, why);
+						dc_putc(&*u, '\n');
+						continue;
+					}
+					rc = bmn_prog_stage(&pd,
+							    bmn_prog_pack_blob,
+							    bmn_prog_pack_n,
+							    bmn_prog_alloc, 0,
+							    PROG_TEXT_CONST,
+							    &sf, &why);
+					if (rc) {
+						dc_puts(u, "    rung10 stage: ");
+						dc_puts(u, why);
+						dc_putc(&*u, '\n');
+						continue;
+					}
+					bmn_iocmd_buf(&io,
+						      bmn_hs_pool + PROG_CMD_OFF,
+						      hs.pool_iova + PROG_CMD_OFF,
+						      PROG_BLOCK);
+					rc = bmn_prog_run(&eng, &io, &ch,
+							  sf.sec, (int)sf.nsec,
+							  sf.kern_iova, sf.io,
+							  (int)sf.nio,
+							  bmn_prog_resolve, &hs,
+							  4000, &prog, &proc);
+					dc_puts(u, "    rung10 prog=0x");
+					bmn_hex(uart_puts, u, prog, 8);
+					dc_puts(u, " proc=0x");
+					bmn_hex(uart_puts, u, proc, 8);
+					dc_puts(u, " rc=");
+					bmn_dec(uart_puts, u, -rc);
+					dc_putc(&*u, '\n');
+				}
 			}
 		}
 	}

@@ -114,21 +114,34 @@ void bmn_chan_poll(struct bmn_bus *eng, struct bmn_iocmd *c)
 		;
 }
 
-int bmn_iocmd(struct bmn_bus *eng, struct bmn_iocmd *c, u16 op, u32 len,
-	      int arg_set, u32 arg, unsigned int polls, u16 *ack)
+void bmn_iocmd_buf(struct bmn_iocmd *c, u8 *va, u64 iova, u32 size)
+{
+	c->cmd_va = va;
+	c->cmd_iova = iova;
+	c->cmd_size = size;
+}
+
+int bmn_iocmd_body(struct bmn_bus *eng, struct bmn_iocmd *c, u16 op,
+		   u32 len, int arg_set, u32 arg, const u8 *body,
+		   u32 body_len, unsigned int polls, u16 *ack)
 {
 	u64 *slot = slot_of(c->io, c->cursor);
 	u8 *cmd = c->cmd_va;
+	u32 i;
 
 	if (!(slot[0] & 1))
 		return -1;
-	if (len > c->cmd_size)
+	if (len > c->cmd_size || body_len > len ||
+	    (body_len && len - body_len < 8))
 		return -2;
-	for (u32 i = 0; i < c->cmd_size; i++)
+	for (i = 0; i < c->cmd_size; i++)
 		cmd[i] = 0;
 	put_u16(cmd, 4, op);
 	if (arg_set)
 		put_u32(cmd, 8, arg);
+	if (body_len)
+		for (i = 0; i < body_len; i++)
+			cmd[len - body_len + i] = body[i];
 	slot[1] = len;
 	slot[2] = len;
 #ifdef __aarch64__
@@ -154,4 +167,11 @@ int bmn_iocmd(struct bmn_bus *eng, struct bmn_iocmd *c, u16 op, u32 len,
 		}
 	}
 	return -3;
+}
+
+int bmn_iocmd(struct bmn_bus *eng, struct bmn_iocmd *c, u16 op, u32 len,
+	      int arg_set, u32 arg, unsigned int polls, u16 *ack)
+{
+	return bmn_iocmd_body(eng, c, op, len, arg_set, arg, 0, 0, polls,
+			      ack);
 }
