@@ -316,6 +316,7 @@ static u32 rung11_gold_bad;	/* q0 pack, digest != driver receipt */
 static u32 rung_prog_submits;	/* bmn_prog_run calls attempted */
 static u32 rung_prog_fail;	/* nonzero rc */
 static u32 rung13_stray;	/* post-fin IO_T2H slots still engine-owned */
+static u32 rung_unwind_bad;	/* rung13 teardown cmds refused */
 
 extern const u8 bmn_prog_pack_blob[];
 extern const u32 bmn_prog_pack_n;
@@ -764,11 +765,16 @@ static void bmn_rung13_dual(struct fdt *f, struct dc_uart *u)
 			}
 		}
 		if (st[i] >= 2)
-			bmn_prog_terminate(&bmn13[i].eng, &bmn13[i].io,
-					 bmn13[i].prog, bmn13[i].proc, 4000);
+			rung_unwind_bad +=
+				bmn_prog_terminate(&bmn13[i].eng,
+						   &bmn13[i].io,
+						   bmn13[i].prog,
+						   bmn13[i].proc, 4000) != 0;
 		if (st[i] >= 1)
-			bmn_prog_destroy(&bmn13[i].eng, &bmn13[i].io,
-					 bmn13[i].prog, 4000);
+			rung_unwind_bad +=
+				bmn_prog_destroy(&bmn13[i].eng,
+						 &bmn13[i].io,
+						 bmn13[i].prog, 4000) != 0;
 		if (!rc[i])
 			rung11_dump(u, &bmn13[i].sf);
 	}
@@ -1129,6 +1135,8 @@ static void bmn_result_line(struct dc_uart *u)
 	bmn_dec(uart_puts, u, rung11_gold_bad);
 	dc_puts(u, " stray=");
 	bmn_dec(uart_puts, u, rung13_stray);
+	dc_puts(u, " unwind=");
+	bmn_dec(uart_puts, u, rung_unwind_bad);
 	dc_putc(&*u, '\n');
 }
 

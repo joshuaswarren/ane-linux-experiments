@@ -105,7 +105,7 @@ rung13: done
 rung14: post-submit engine probe                 [read-only health re-probe]
   ane@419600000: CPU_STATUS=0x........ IPI_PEND=0x........ SCRATCH0..3 = ... SCRATCH7=0x........
 rung14: done
-rung11/12 RESULT submits=6 submit_rc=0 cmp=4 mismatch=0 gold_bad=0 stray=0
+rung11/12 RESULT submits=6 submit_rc=0 cmp=4 mismatch=0 gold_bad=0 stray=0 unwind=0
 bm-ane-rung0: done, parked
 ```
 
