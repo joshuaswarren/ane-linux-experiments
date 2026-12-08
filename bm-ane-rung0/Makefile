@@ -27,6 +27,10 @@ all: payload.bin
 
 payload.bin: payload.elf
 	$(CROSS)objcopy -O binary $< $@
+	# Sidecar the feed preflight reads for the MachO vmsize field —
+	# m1n1 zero-fills [filesize, vmsize), so the field must equal
+	# __bss_end__ of THIS build, not a frozen constant.
+	nm payload.elf | awk '$$3 == "__bss_end__" {print $$1}' > payload.vmsize
 
 payload.elf: $(PAYLOAD_OBJS)
 	$(CC) $(CFLAGS) -static -Wl,-Ttext=0,--build-id=none -o $@ $(PAYLOAD_OBJS)

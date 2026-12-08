@@ -16,7 +16,17 @@ PAYLOAD="$HOME/scratch/w82-payload.bin"
 HDR_LEN=392          # 0x188 MachO header (vmsize = __bss_end__, payload verbatim)
 VMSIZE_OFF=64        # SEGMENT_64 vmsize field offset in file
 FILESZ_OFF=80        # SEGMENT_64 filesize field offset in file
-VMSIZE_HEX="00c0d50000000000"   # __bss_end__ = 0xd5c000, little-endian
+# __bss_end__ for THIS build comes from payload.vmsize (emitted by the
+# build next to payload.bin); the frozen constant was a drift bug waiting
+# for the first bss-growing rung.
+if [ -f "$HOME/scratch/w82-payload.vmsize" ]; then
+  _b=$(cat "$HOME/scratch/w82-payload.vmsize" | tr -d '[:space:]')
+  [ -n "$_b" ] || { say "empty payload.vmsize"; exit 2; }
+  VMSIZE_HEX=$(printf '%016x' "0x$_b" | \
+    sed 's/\(..\)\(..\)\(..\)\(..\)\(..\)\(..\)\(..\)\(..\)/\8\7\6\5\4\3\2\1/')
+else
+  VMSIZE_HEX="00c0d50000000000"   # legacy: __bss_end__ = 0xd5c000
+fi
 
 [ -f "$MACHO" ] && [ -f "$PAYLOAD" ] || { say "missing macho or payload"; exit 2; }
 
