@@ -601,6 +601,34 @@ static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
 					dc_puts(u, " rc=");
 					bmn_dec(uart_puts, u, -rc);
 					dc_putc(&*u, '\n');
+					/* rung11: on a clean run read each io surface back
+					 * and print an FNV-1a-64 digest + head bytes;
+					 * dir==1 is the output to compare across engines
+					 * and against the driver-side q0 receipt
+					 * (cbench digest b93a0c83ce3b6325). */
+					if (!rc) {
+						u32 k;
+						for (k = 0; k < sf.nio; k++) {
+							u64 h = 0xcbf29ce484222325ULL;
+							u64 off;
+							dc_puts(u, "      io");
+							bmn_dec(uart_puts, u, sf.io[k].id);
+							dc_puts(u, " dir=");
+							bmn_dec(uart_puts, u, sf.io[k].dir);
+							dc_puts(u, " size=0x");
+							bmn_hex(uart_puts, u, sf.io[k].size, 0);
+							for (off = 0; off < sf.io[k].size; off++) {
+								h ^= sf.io_va[k][off];
+								h *= 0x100000001b3ULL;
+							}
+							dc_puts(u, " fnv=0x");
+							bmn_hex(uart_puts, u, h, 16);
+							dc_puts(u, " head=");
+							for (off = 0; off < 16 && off < sf.io[k].size; off++)
+								bmn_hex(uart_puts, u, sf.io_va[k][off], 2);
+							dc_putc(&*u, '\n');
+						}
+					}
 				}
 			}
 		}
