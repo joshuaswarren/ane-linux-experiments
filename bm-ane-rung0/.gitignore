@@ -7,3 +7,12 @@ test_psd
 test_eng
 test_dart
 *.dtb
+test_po
+test_rtkit
+test_dartmap
+test_hs
+test_chan
+test_iocmd
+*.d
+pack_q0.anep
+test_prog

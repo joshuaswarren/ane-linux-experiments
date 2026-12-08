@@ -13,7 +13,15 @@ CFLAGS := -ffreestanding -nostdlib -Os -fno-stack-protector -fno-pic -fno-pie \
 HOSTCC ?= gcc
 HOSTCFLAGS := -O2 -Wall -Wextra
 
-PAYLOAD_OBJS := entry.o main.o fdt.o dump.o psd.o eng.o dart.o
+PAYLOAD_OBJS := entry.o main.o fdt.o dump.o psd.o eng.o dart.o dartmap.o po.o rtkit.o hs.o chan.o iocmd.o prog.o
+
+# Rung-10 pack: stage w82-q0.anep (or another q0-style pack) as
+# pack_q0.anep in this directory and pack_q0.S's strong symbols override
+# main.c's weak no-pack defaults. Untracked on purpose — the blob is a
+# lane-built probe artifact, not source.
+ifneq ($(wildcard pack_q0.anep),)
+PAYLOAD_OBJS += pack_q0.o
+endif
 
 all: payload.bin
 
@@ -24,8 +32,10 @@ payload.elf: $(PAYLOAD_OBJS)
 	$(CC) $(CFLAGS) -static -Wl,-Ttext=0,--build-id=none -o $@ $(PAYLOAD_OBJS)
 
 %.o: %.c
-	$(CC) $(CFLAGS) -c -o $@ $<
+	$(CC) $(CFLAGS) -MMD -MP -c -o $@ $<
 entry.o: entry.S
+	$(CC) $(CFLAGS) -c -o $@ $<
+pack_q0.o: pack_q0.S pack_q0.anep
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 # Host-side test: same fdt.c + dump.c compiled for the build host.
@@ -66,17 +76,90 @@ test_dart.o: test_dart.c
 host_dart.o: dart.c
 	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
 
+# Rung-6 DART map test: 2-level walk, live-entry refusal, enable sequence.
+test_dartmap: test_dartmap.o host_dartmap.o host_dump.o host_fdt.o
+	$(HOSTCC) $(HOSTCFLAGS) -o $@ $^
+
+test_dartmap.o: test_dartmap.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+host_dartmap.o: dartmap.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+
+# Rung-7 handshake test: plan limits, block layout, publish, wait.
+test_hs: test_hs.o host_hs.o host_dump.o host_fdt.o
+	$(HOSTCC) $(HOSTCFLAGS) -o $@ $^
+
+test_hs.o: test_hs.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+host_hs.o: hs.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+
+# Rung-8 channel-table test: parse/validate, overlap, ownership, SCRATCH3.
+test_chan: test_chan.o host_chan.o host_hs.o host_dump.o host_fdt.o
+	$(HOSTCC) $(HOSTCFLAGS) -o $@ $^
+
+test_chan.o: test_chan.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+host_chan.o: chan.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+
+# Rung-9 IO command test: cmd exchange, ack/timeout, SHAREDMALLOC service.
+test_iocmd: test_iocmd.o host_iocmd.o host_chan.o host_hs.o host_dump.o host_fdt.o
+	$(HOSTCC) $(HOSTCFLAGS) -o $@ $^
+
+test_iocmd.o: test_iocmd.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+host_iocmd.o: iocmd.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+
+# Rung-10 program-submit test: the whole wire sequence, scripted firmware
+# replies + an IO_T2H finish event; ANEP parse bounds.
+test_prog: test_prog.o host_prog.o host_iocmd.o host_chan.o host_hs.o host_dump.o host_fdt.o
+	$(HOSTCC) $(HOSTCFLAGS) -o $@ $^
+
+test_prog.o: test_prog.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+host_prog.o: prog.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+
+# Rung-4 postoffice test: capturing bus, STATUS-only + no-writes + no OUTBOX.
+test_po: test_po.o host_po.o host_dump.o host_fdt.o
+	$(HOSTCC) $(HOSTCFLAGS) -o $@ $^
+
+test_po.o: test_po.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+host_po.o: po.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+
+# Rung-5 RTKit test: scripted mailbox (RX pop, TX free slots) + state machine.
+test_rtkit: test_rtkit.o host_rtkit.o host_dump.o host_fdt.o
+	$(HOSTCC) $(HOSTCFLAGS) -o $@ $^
+
+test_rtkit.o: test_rtkit.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+host_rtkit.o: rtkit.c
+	$(HOSTCC) $(HOSTCFLAGS) -c -o $@ $<
+
 # Fixture: the M6 prepared tree is tracked as .dts and compiled on demand.
 testdata-t8152-graft.dtb: testdata-t8152-graft.dts
 	dtc -q -I dts -O dtb -o $@ $<
 
-check: test_host test_psd test_eng test_dart testdata-t8152-graft.dtb
+check: test_host test_psd test_eng test_dart test_dartmap test_po test_rtkit test_hs test_chan test_iocmd test_prog testdata-t8152-graft.dtb
 	./test_host testdata-t8152-graft.dtb
 	./test_psd
 	./test_eng
 	./test_dart
+	./test_dartmap
+	./test_po
+	./test_rtkit
+	./test_hs
+	./test_chan
+	./test_iocmd
+	./test_prog
 
 clean:
-	rm -f *.o payload.elf payload.bin test_host test_psd test_eng test_dart
+	rm -f *.o payload.elf payload.bin test_host test_psd test_eng test_dart test_dartmap test_po test_rtkit test_hs test_chan test_iocmd test_prog
 	rm -f testdata-t8152-graft.dtb
 .PHONY: all check clean
+
+-include $(PAYLOAD_OBJS:.o=.d)

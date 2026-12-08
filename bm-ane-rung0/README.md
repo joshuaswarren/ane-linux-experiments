@@ -1,9 +1,11 @@
-# bm-ane-rung0 — bare-metal ANE rungs 0–2 payload (BMN-PAY-1)
+# bm-ane-rung0 — bare-metal ANE rungs 0–5 payload (BMN-PAY-1)
 
 Stage-2 payload for the bare-metal ANE ladder on T8152: alive + device-tree
-dump over DockChannel UART, then the PSD power-on handshake and the engine
-read set. Rung 0 touches no ANE registers — it proves the loader→payload
-hand-off, the UART console, and the FDT parse every later rung reuses.
+dump over DockChannel UART, then the PSD power-on handshake, the engine
+read set, the DART diagnostic, the postoffice surface scan and the RTKit
+exchange. Rung 0
+touches no ANE registers — it proves the loader→payload hand-off, the
+UART console, and the FDT parse every later rung reuses.
 
 ## Entry ABI (verified against aura kboot.c + chainload.h)
 
@@ -31,6 +33,24 @@ link.
   `VALID`, read `STATUS` to convergence. First MMIO writes of the ladder.
 - **rung 2** (`eng.c`): engine read set — `CPU_CONTROL`/`CPU_STATUS`/
   `ASC_STATUS`/`SCRATCH[0..7]`/`IPI_PENDING`/`RVBAR`, reads only.
+- **rung 3** (`dart.c`): DART diagnostic — each engine's `iommus`
+  phandle+stream pairs resolved to their iommu@ instances, ERROR latch
+  first (a landed DART fault hangs the SoC on the next engine read),
+  then the shared low cluster. Reads only.
+- **rung 4** (`po.c`): postoffice surface scan — the `mbox` window
+  (reg idx 2), STATUS words of the three candidate channels plus the
+  alias bank channel `2 * msgbox-mailbox-num`. The OUTBOX words are
+  never read: the last word read pops the firmware's message, so a
+  diagnostic that touched them could consume the first HELLO. Reads
+  only.
+- **rung 5** (`rtkit.c`): the RTKit exchange — polls the three candidate
+  channels `{num, 2*num, 2*num+1}` plus the alias channel `2*num` at
+  `+0x10000`, answers HELLO (RTK version 12) and EPMAP (ack + MORE/last
+  echo), sends STARTEP for the system endpoints after the last EPMAP,
+  and answers IOP_PWR_ACK PWR_ON with SET_AP_PWR_STATE PWR_ON. Message
+  words and ordering mirror `ane_h18_rtkit_step` exactly; replies queue
+  when no TX slot is free. First writes past the rung-1 PSD handshake —
+  TX inbox stores only, still bounded.
 
 Register values are cited to `docs/baremetal-ane-node-register-map.md`
 (wAY's BMN-REG-1 desk pass). Every device access goes through `bmn_bus`
@@ -50,13 +70,38 @@ rung1: PSD power-on
   ane@419600000 psd0 @0x303a11e00: RUN (status 0x...)   [per slot]
 rung2: engine read set
   ane@419600000: CPU_CONTROL/CPU_STATUS/ASC_STATUS/SCRATCH*/IPI_PEND/RVBAR
+rung3: DART diagnostic
+  sid 0x... per iommus pair: ERROR latch + shared low cluster
+rung4: postoffice diagnostic
+  ane@419600000 postoffice:
+    ch0 STATUS = 0x........ (rx=0 tx_free=0)   [ch1, ch2 same shape]
+    alias ch24 STATUS = 0x........             [2*num=0x18 for ANE0]
+rung5: RTKit exchange
+  ane@419600000:
+    rtk: candidates ch12/ch24/ch25 + alias ch24
+    rtk alias rx msg0=0x........ msg1=0x........  [per pending message]
+    rtk  tx msg0=0x........ msg1=0x0             [per reply]
+    rtk: N messages, M sent, hello=1 ap_on=1
+rung6: DART page-table enable
+  ane@419600000 sid 0x0
+    dart sid 0: translating (ttbr_pa=0x........)   [or refusal reason]
+rung7: init-block handshake
+  ane@419600000:
+    SCRATCH0..3 = 0x........ 0x........ 0x........ 0x........ SCRATCH7=0x........
+    plan refused rc=N       [if not READY / over limits]
+    hs SCRATCH0=0x........ SCRATCH1=0x........ SCRATCH7=0x........  [per change]
+    table=0x........
+    ch N IO type 0 bit 0 slots 0x..      [rung 8, per table entry]
+    SCRATCH3 cleared
+    PRINT_ENABLE rc=0 ack 0x0000         [rung 9, IO-ring commands]
+    CONFIG_GET rc=0 ack 0x0000 reply+8=0x........
 bm-ane-rung0: done, parked
 ```
 
 ## Build + host test
 
 ```
-make            # payload.bin (aarch64 flat image, ~8 KB)
+make            # payload.bin (aarch64 flat image, ~147 KB incl. stack)
 make check      # x86 host test: same fdt.c+dump.c vs a captured M6 prepared
                 # tree (testdata-t8152-graft.dtb, graft-v6)
 ```

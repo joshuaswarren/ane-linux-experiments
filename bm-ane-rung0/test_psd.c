@@ -44,7 +44,7 @@ static void model_wr(struct bmn_bus *b, u64 off, u32 v)
 
 static int run_case(struct slot_model *m)
 {
-	struct bmn_bus bus = { model_rd, model_wr, m };
+	struct bmn_bus bus = { model_rd, model_wr, 0, 0, m };
 	u32 st = 0;
 	return bmn_psd_power_on(&bus, PSD_P0_RUN, &st) * 10 + (int)st;
 }

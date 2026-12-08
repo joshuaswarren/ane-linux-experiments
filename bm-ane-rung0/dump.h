@@ -17,5 +17,6 @@ typedef void (*bmn_puts_fn)(void *ctx, const char *s);
 int bmn_dump_ane(struct fdt *f, bmn_puts_fn out, void *ctx);
 
 void bmn_hex(bmn_puts_fn out, void *ctx, u64 v, int width);
+void bmn_dec(bmn_puts_fn out, void *ctx, u64 v);
 
 #endif

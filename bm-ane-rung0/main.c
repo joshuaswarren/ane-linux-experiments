@@ -23,6 +23,15 @@
 #include "psd.h"
 #include "eng.h"
 #include "dart.h"
+#include "dartmap.h"
+#include "hs.h"
+#include "chan.h"
+#include "iocmd.h"
+#include "prog.h"
+#include "po.h"
+#include "rtkit.h"
+
+#define RTK_POLLS	64	/* bounded passes over the four mailbox channels */
 
 register u64 fdt_pa asm("x19");
 
@@ -152,6 +161,481 @@ static void bmn_rung3_dart(struct fdt *f, struct dc_uart *u)
 	dc_puts(u, "rung3: done\n");
 }
 
+/* Rung 4 (diagnostic half): the postoffice window, reg idx 2. For each
+ * engine read the three candidate channels' STATUS words and the alias
+ * bank channel's (2 * msgbox-mailbox-num); the OUTBOX words stay
+ * untouched — the last word read pops the firmware's message, so even a
+ * stray diagnostic read could consume a HELLO. The RTKit HELLO
+ * constants in po.h are what the first live exchange must confirm; this
+ * rung only proves the mailbox surface reads sane. Reads only. */
+static void bmn_rung4_po(struct fdt *f, struct dc_uart *u)
+{
+	int after = -1, node;
+
+	dc_puts(u, "rung4: postoffice diagnostic\n");
+	while ((node = fdt_node_offset_by_prefix(f, "ane@", after)) >= 0) {
+		int len = 0, nlen = 0;
+		const u8 *reg = fdt_getprop(f, node, "reg", &len);
+		const u8 *num = fdt_getprop(f, node, "msgbox-mailbox-num", &nlen);
+		struct bmn_bus mbox;
+
+		after = node;
+		if (!reg || 3 * 16 > len) {
+			dc_puts(u, "  ");
+			dc_puts(u, fdt_node_name(f, node));
+			dc_puts(u, ": mbox reg window missing\n");
+			continue;
+		}
+		bmn_bus_mmio_init(&mbox, fdt_ld64(reg + 2 * 16));
+		bmn_po_scan(&mbox, num && nlen >= 4 ? fdt_ld32(num) : 0,
+			    fdt_node_name(f, node), uart_puts, u);
+	}
+	dc_puts(u, "rung4: done\n");
+}
+
+/* Rung 5: the RTKit exchange — first mailbox messages of the ladder.
+ * Polls the three candidate channels {num, 2*num, 2*num+1} plus the
+ * alias channel 2*num at +0x10000 (the handshake channel ane_h18 uses),
+ * answers HELLO/EPMAP with the module's reply words, starts the system
+ * endpoints after the last EPMAP, and answers IOP_PWR_ACK with AP
+ * power-on. Bounded passes; whatever the firmware never sends shows as
+ * zero messages and costs nothing. */
+static void bmn_rung5_rtkit(struct fdt *f, struct dc_uart *u)
+{
+	int after = -1, node;
+
+	dc_puts(u, "rung5: RTKit exchange\n");
+	while ((node = fdt_node_offset_by_prefix(f, "ane@", after)) >= 0) {
+		int len = 0, nlen = 0;
+		const u8 *reg = fdt_getprop(f, node, "reg", &len);
+		const u8 *num = fdt_getprop(f, node, "msgbox-mailbox-num", &nlen);
+		struct bmn_bus mbox;
+
+		after = node;
+		if (!reg || 3 * 16 > len) {
+			dc_puts(u, "  ");
+			dc_puts(u, fdt_node_name(f, node));
+			dc_puts(u, ": mbox reg window missing\n");
+			continue;
+		}
+		dc_puts(u, "  ");
+		dc_puts(u, fdt_node_name(f, node));
+		dc_puts(u, ":\n");
+		bmn_bus_mmio_init(&mbox, fdt_ld64(reg + 2 * 16));
+		bmn_rtk_run(&mbox, num && nlen >= 4 ? fdt_ld32(num) : 0,
+			    RTK_POLLS, uart_puts, u);
+	}
+	dc_puts(u, "rung5: done\n");
+}
+
+/* Rung 6: DART page-table build + per-stream enable. The tables live in
+ * 16 KiB-aligned statics — under the identity map their VA is the PA the
+ * TTBR needs. Each (phandle, sid) pair gets a scratch iova 0x1000000
+ * mapped onto the arena's own phys, then bmn_dart_enable runs the
+ * T8110 sequence; it refuses on a latched ERROR or locked TTBR/TCR, so
+ * the rung is safe against an inherited or quarantined DART. */
+static u64 bmn_dart_pgd[DART_NPTE] __attribute__((aligned(16384)));
+static u8 bmn_dart_arena[4 << DART_PGSHIFT] __attribute__((aligned(16384)));
+
+static void bmn_rung6_dartmap(struct fdt *f, struct dc_uart *u)
+{
+	int after = -1, node;
+
+	dc_puts(u, "rung6: DART page-table enable\n");
+	while ((node = fdt_node_offset_by_prefix(f, "ane@", after)) >= 0) {
+		int ilen = 0;
+		const u8 *iommus = fdt_getprop(f, node, "iommus", &ilen);
+
+		after = node;
+		for (int i = 0; i + 8 <= ilen; i += 8) {
+			u32 ph = fdt_ld32(iommus + i);
+			u32 sid = fdt_ld32(iommus + i + 4);
+			int ino = fdt_node_offset_by_phandle(f, ph);
+			int rlen = 0;
+			const u8 *rreg = ino >= 0 ? fdt_getprop(f, ino, "reg", &rlen) : 0;
+			struct bmn_bus db;
+			struct bmn_dart_pt pt;
+
+			if (!rreg || rlen < 8)
+				continue;
+			dc_puts(u, "  ");
+			dc_puts(u, fdt_node_name(f, node));
+			dc_puts(u, " sid 0x");
+			bmn_hex(uart_puts, u, sid, 0);
+			dc_putc(&*u, '\n');
+
+			for (int j = 0; j < DART_NPTE; j++)
+				bmn_dart_pgd[j] = 0;
+			pt.pgd = bmn_dart_pgd;
+			pt.pgd_pa = (u64)bmn_dart_pgd;
+			pt.arena_va = (u64 *)bmn_dart_arena;
+			pt.arena_pa = (u64)bmn_dart_arena;
+			pt.arena_len = sizeof(bmn_dart_arena);
+			pt.arena_used = 0;
+			if (bmn_pt_map(&pt, 0x1000000, pt.arena_pa, 0x4000, 0)) {
+				dc_puts(u, "    table build failed\n");
+				continue;
+			}
+			bmn_bus_mmio_init(&db, fdt_ld64(rreg));
+			bmn_dart_enable(&db, sid, pt.pgd_pa, 0, uart_puts, u);
+		}
+	}
+	dc_puts(u, "rung6: done\n");
+}
+
+/* Rung 7: init-block handshake (ane_h18_handshake). Surfaces are statics
+ * under the identity map; the firmware-TEXT iova is a parameter because
+ * the payload does not load firmware yet. If the firmware never raised
+ * READY the plan refuses and the rung logs the request words. */
+static u8 bmn_hs_pool[HS_POOL_SIZE] __attribute__((aligned(16384)));
+static u8 bmn_hs_ipc[HS_IPC_MAX] __attribute__((aligned(16384)));
+static u8 bmn_hs_heap[0x100000] __attribute__((aligned(16384)));
+
+#define BMN_HS_FW_IOVA	0x4000000	/* block +0x00; real value comes
+					 * with the firmware-load rung */
+
+/* SHAREDMALLOC provider: 1 MiB bump arena, DART-mapped at 0x3000000.
+ * Free is a no-op — the desk rung never reclaims. */
+static u8 bmn_mal_arena[0x100000] __attribute__((aligned(16384)));
+static u64 bmn_mal_used;
+
+/* Rung-10 surfaces: a second 1 MiB bump arena DART-mapped at
+ * 0x3100000 — program section/io surfaces must not collide with
+ * SHAREDMALLOC grants. The pack itself comes from pack_q0.c (weak
+ * defaults: no pack, the rung reports and skips). */
+static u8 bmn_prog_arena[0x100000] __attribute__((aligned(16384)));
+static u64 bmn_prog_used;
+
+#define BMN_PROG_IOVA	0x3100000
+#define PROG_CMD_OFF	0x800		/* pool + this = the 0x400 block */
+#define PROG_TEXT_CONST	0x280		/* matvec's prog_text_const */
+
+__attribute__((weak)) const u8 bmn_prog_pack_blob[1];
+__attribute__((weak)) const u32 bmn_prog_pack_n;
+
+static u8 *bmn_prog_alloc(void *ctx, u64 size, u64 align, u64 *iova)
+{
+	u64 a = (size + align - 1) & ~(align - 1);
+
+	(void)ctx;
+	if (bmn_prog_used + a > sizeof(bmn_prog_arena))
+		return 0;
+	*iova = BMN_PROG_IOVA + bmn_prog_used;
+	bmn_prog_used += a;
+	return bmn_prog_arena + bmn_prog_used - a;
+}
+
+/* iova -> CPU pointer across every surface the firmware was given
+ * (ane_h18_prog_cpu): pool, ipc, heap, mal arena, prog arena. */
+static u8 *bmn_prog_resolve(void *ctx, u64 iova, u32 len)
+{
+	const struct bmn_hs *hs = ctx;
+	struct { u64 iova; u8 *va; u64 size; } w[5] = {
+		{ hs->pool_iova, bmn_hs_pool, HS_POOL_SIZE },
+		{ hs->ipc_iova, bmn_hs_ipc, hs->ipc_size },
+		{ hs->heap_iova, bmn_hs_heap, hs->heap_size },
+		{ 0x3000000, bmn_mal_arena, sizeof(bmn_mal_arena) },
+		{ BMN_PROG_IOVA, bmn_prog_arena, sizeof(bmn_prog_arena) },
+	};
+	int i;
+
+	for (i = 0; i < 5; i++)
+		if (w[i].va && iova >= w[i].iova &&
+		    iova - w[i].iova + len <= w[i].size)
+			return w[i].va + (iova - w[i].iova);
+	return 0;
+}
+
+static u64 bmn_mal_alloc(void *ctx, u64 size)
+{
+	u64 iova, a = (size + 0x3fff) & ~0x3fffULL;
+
+	(void)ctx;
+	if (bmn_mal_used + a > sizeof(bmn_mal_arena))
+		return 0;
+	iova = 0x3000000 + bmn_mal_used;
+	bmn_mal_used += a;
+	return iova;
+}
+static void bmn_mal_free(void *ctx, u64 iova) { (void)ctx; (void)iova; }
+
+static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
+{
+	int after = -1, node;
+
+	dc_puts(u, "rung7: init-block handshake\n");
+	while ((node = fdt_node_offset_by_prefix(f, "ane@", after)) >= 0) {
+		int ilen = 0, len = 0;
+		const u8 *iommus = fdt_getprop(f, node, "iommus", &ilen);
+		const u8 *reg = fdt_getprop(f, node, "reg", &len);
+		struct bmn_bus eng, db;
+		struct bmn_dart_pt pt;
+		struct bmn_hs hs;
+		u32 w[8], sid;
+		u64 table;
+		int ino, rlen = 0, rc;
+		const u8 *rreg;
+
+		after = node;
+		if (!reg || len < 16 || !iommus || ilen < 8)
+			continue;
+		ino = fdt_node_offset_by_phandle(f, fdt_ld32(iommus));
+		rreg = ino >= 0 ? fdt_getprop(f, ino, "reg", &rlen) : 0;
+		if (!rreg || rlen < 8)
+			continue;
+		sid = fdt_ld32(iommus + 4);
+
+		dc_puts(u, "  ");
+		dc_puts(u, fdt_node_name(f, node));
+		dc_puts(u, ":\n");
+		/* the handshake lives in the engine window: T8152
+		 * engine_pa = asc_pa - 0x1600000 for both engines */
+		bmn_bus_mmio_init(&eng, fdt_ld64(reg) - 0x1600000);
+		bmn_hs_read(&eng, w);
+		dc_puts(u, "    SCRATCH0..3 = 0x");
+		bmn_hex(uart_puts, u, w[0], 8);
+		dc_puts(u, " 0x");
+		bmn_hex(uart_puts, u, w[1], 8);
+		dc_puts(u, " 0x");
+		bmn_hex(uart_puts, u, w[2], 8);
+		dc_puts(u, " 0x");
+		bmn_hex(uart_puts, u, w[3], 8);
+		dc_puts(u, " SCRATCH7=0x");
+		bmn_hex(uart_puts, u, w[7], 8);
+		dc_putc(&*u, '\n');
+
+		hs.fw_iova = BMN_HS_FW_IOVA;
+		hs.cfg_size = 0x380000;
+		rc = bmn_hs_plan(w, &hs);
+		if (rc) {
+			dc_puts(u, "    plan refused rc=");
+			bmn_dec(uart_puts, u, -rc);
+			dc_putc(&*u, '\n');
+			continue;
+		}
+		if (hs.ipc_size > sizeof(bmn_hs_ipc) ||
+		    hs.heap_size > sizeof(bmn_hs_heap)) {
+			dc_puts(u, "    surfaces exceed static arenas\n");
+			continue;
+		}
+
+		for (int j = 0; j < DART_NPTE; j++)
+			bmn_dart_pgd[j] = 0;
+		pt.pgd = bmn_dart_pgd;
+		pt.pgd_pa = (u64)bmn_dart_pgd;
+		pt.arena_va = (u64 *)bmn_dart_arena;
+		pt.arena_pa = (u64)bmn_dart_arena;
+		pt.arena_len = sizeof(bmn_dart_arena);
+		pt.arena_used = 0;
+		hs.pool_iova = 0x2000000;
+		hs.ipc_iova = 0x2100000;
+		hs.heap_iova = 0x2200000;
+		hs.pool_va = bmn_hs_pool;
+		if (bmn_pt_map(&pt, hs.pool_iova, (u64)bmn_hs_pool,
+			       HS_POOL_SIZE, 0) ||
+		    bmn_pt_map(&pt, hs.ipc_iova, (u64)bmn_hs_ipc,
+			       hs.ipc_size, 0) ||
+		    (hs.heap_size &&
+		     bmn_pt_map(&pt, hs.heap_iova, (u64)bmn_hs_heap,
+				hs.heap_size, 0)) ||
+		    bmn_pt_map(&pt, 0x3000000, (u64)bmn_mal_arena,
+			       sizeof(bmn_mal_arena), 0) ||
+		    bmn_pt_map(&pt, BMN_PROG_IOVA, (u64)bmn_prog_arena,
+			       sizeof(bmn_prog_arena), 0)) {
+			dc_puts(u, "    surface map failed\n");
+			continue;
+		}
+		bmn_bus_mmio_init(&db, fdt_ld64(rreg));
+		if (bmn_dart_enable(&db, sid, pt.pgd_pa, 0, uart_puts, u))
+			continue;
+
+		bmn_hs_block(&hs, w[1], w[3]);
+		bmn_hs_publish(&eng, hs.pool_iova);
+		table = bmn_hs_wait(&eng, hs.pool_iova, 4000, uart_puts, u);
+		dc_puts(u, "    table=0x");
+		bmn_hex(uart_puts, u, table, 0);
+		dc_putc(&*u, '\n');
+		if (!table)
+			continue;
+
+		/* rung 8 (chained): the table must sit in a surface we
+		 * mapped — resolve it to a CPU pointer, validate the 8
+		 * entries, mark the H2T slots host-owned, SCRATCH3. */
+		{
+			u8 *tv = 0;
+			u64 ti = 0, ts = 0;
+			struct bmn_chan ch;
+
+			if (table >= hs.pool_iova &&
+			    table < hs.pool_iova + HS_POOL_SIZE) {
+				tv = bmn_hs_pool; ti = hs.pool_iova;
+				ts = HS_POOL_SIZE;
+			} else if (table >= hs.ipc_iova &&
+				   table < hs.ipc_iova + hs.ipc_size) {
+				tv = bmn_hs_ipc; ti = hs.ipc_iova;
+				ts = hs.ipc_size;
+			} else if (hs.heap_size && table >= hs.heap_iova &&
+				   table < hs.heap_iova + hs.heap_size) {
+				tv = bmn_hs_heap; ti = hs.heap_iova;
+				ts = hs.heap_size;
+			}
+			if (!tv) {
+				dc_puts(u, "    table outside our surfaces\n");
+				continue;
+			}
+			rc = bmn_chan_parse(tv, ti, ts, table, &ch);
+			if (rc) {
+				dc_puts(u, "    chan parse refused rc=");
+				bmn_dec(uart_puts, u, -rc);
+				dc_putc(&*u, '\n');
+				continue;
+			}
+			for (int j = 0; j < CH_COUNT; j++) {
+				dc_puts(u, "    ch ");
+				bmn_dec(uart_puts, u, j);
+				dc_puts(u, " ");
+				dc_puts(u, ch.names[j]);
+				dc_puts(u, " type ");
+				bmn_dec(uart_puts, u, ch.rings[j].type);
+				dc_puts(u, " bit ");
+				bmn_dec(uart_puts, u, ch.rings[j].bit);
+				dc_puts(u, " slots 0x");
+				bmn_hex(uart_puts, u, ch.rings[j].slots, 0);
+				dc_putc(&*u, '\n');
+			}
+			bmn_chan_own(&ch);
+			dc_puts(u, "    SCRATCH3 ");
+			if (bmn_chan_ready(&eng, 4000)) {
+				dc_puts(u, "stuck\n");
+				continue;
+			}
+			dc_puts(u, "cleared\n");
+
+			/* rung 9 (chained): IO-ring commands — PRINT_ENABLE
+			 * then CONFIG_GET, each a 64-byte slot + doorbell.
+			 * SHAREDMALLOC answers come out of a bump arena. */
+			{
+				struct bmn_iocmd io;
+				u16 ack = 0;
+
+				bmn_mal_used = 0;
+				if (bmn_iocmd_init(&io, &ch, bmn_hs_pool,
+						   hs.pool_iova)) {
+					dc_puts(u, "    no IO ring\n");
+					continue;
+				}
+				io.mal_alloc = bmn_mal_alloc;
+				io.mal_free = bmn_mal_free;
+				io.mal_ctx = &hs;
+				rc = bmn_iocmd(&eng, &io, CSNE_PRINT_ENABLE,
+					       12, 1, 0, 4000, &ack);
+				dc_puts(u, "    PRINT_ENABLE rc=");
+				bmn_dec(uart_puts, u, -rc);
+				dc_puts(u, " ack 0x");
+				bmn_hex(uart_puts, u, ack, 4);
+				dc_putc(&*u, '\n');
+				if (rc)
+					continue;
+				ack = 0;
+				rc = bmn_iocmd(&eng, &io, CSNE_CONFIG_GET,
+					       12, 0, 0, 4000, &ack);
+				dc_puts(u, "    CONFIG_GET rc=");
+				bmn_dec(uart_puts, u, -rc);
+				dc_puts(u, " ack 0x");
+				bmn_hex(uart_puts, u, ack, 4);
+				dc_puts(u, " reply+8=0x");
+				bmn_hex(uart_puts, u, ((u32 *)io.cmd_va)[2], 8);
+				dc_putc(&*u, '\n');
+
+				/* rung 10 (chained): first program
+				 * submit — the q0-style pack when one is
+				 * staged (weak pack symbols; the kr packs
+				 * stay out until the 4 MiB blob wedge is
+				 * answered on M6). One unanswered command
+				 * is engine-quarantine territory, so the
+				 * rung only runs inside a Main word. */
+				if (!bmn_prog_pack_n) {
+					dc_puts(u, "    rung10: no pack staged\n");
+				} else {
+					const char *why = 0;
+					struct bmn_anep pd;
+					struct bmn_prog_surfaces sf;
+					u32 prog = 0, proc = 0;
+
+					bmn_prog_used = 0;
+					rc = bmn_anep_parse(bmn_prog_pack_blob,
+							    bmn_prog_pack_n,
+							    &pd, &why);
+					if (rc) {
+						dc_puts(u, "    rung10 pack: ");
+						dc_puts(u, why);
+						dc_putc(&*u, '\n');
+						continue;
+					}
+					rc = bmn_prog_stage(&pd,
+							    bmn_prog_pack_blob,
+							    bmn_prog_pack_n,
+							    bmn_prog_alloc, 0,
+							    PROG_TEXT_CONST,
+							    &sf, &why);
+					if (rc) {
+						dc_puts(u, "    rung10 stage: ");
+						dc_puts(u, why);
+						dc_putc(&*u, '\n');
+						continue;
+					}
+					bmn_iocmd_buf(&io,
+						      bmn_hs_pool + PROG_CMD_OFF,
+						      hs.pool_iova + PROG_CMD_OFF,
+						      PROG_BLOCK);
+					rc = bmn_prog_run(&eng, &io, &ch,
+							  sf.sec, (int)sf.nsec,
+							  sf.kern_iova, sf.io,
+							  (int)sf.nio,
+							  bmn_prog_resolve, &hs,
+							  4000, &prog, &proc);
+					dc_puts(u, "    rung10 prog=0x");
+					bmn_hex(uart_puts, u, prog, 8);
+					dc_puts(u, " proc=0x");
+					bmn_hex(uart_puts, u, proc, 8);
+					dc_puts(u, " rc=");
+					bmn_dec(uart_puts, u, -rc);
+					dc_putc(&*u, '\n');
+					/* rung11: on a clean run read each io surface back
+					 * and print an FNV-1a-64 digest + head bytes;
+					 * dir==1 is the output to compare across engines
+					 * and against the driver-side q0 receipt
+					 * (cbench digest b93a0c83ce3b6325). */
+					if (!rc) {
+						u32 k;
+						for (k = 0; k < sf.nio; k++) {
+							u64 h = 0xcbf29ce484222325ULL;
+							u64 off;
+							dc_puts(u, "      io");
+							bmn_dec(uart_puts, u, sf.io[k].id);
+							dc_puts(u, " dir=");
+							bmn_dec(uart_puts, u, sf.io[k].dir);
+							dc_puts(u, " size=0x");
+							bmn_hex(uart_puts, u, sf.io[k].size, 0);
+							for (off = 0; off < sf.io[k].size; off++) {
+								h ^= sf.io_va[k][off];
+								h *= 0x100000001b3ULL;
+							}
+							dc_puts(u, " fnv=0x");
+							bmn_hex(uart_puts, u, h, 16);
+							dc_puts(u, " head=");
+							for (off = 0; off < 16 && off < sf.io[k].size; off++)
+								bmn_hex(uart_puts, u, sf.io_va[k][off], 2);
+							dc_putc(&*u, '\n');
+						}
+					}
+				}
+			}
+		}
+	}
+	dc_puts(u, "rung7: done\n");
+}
+
 void bmn_main(void)
 {
 	struct dc_uart u;
@@ -177,6 +661,10 @@ void bmn_main(void)
 	bmn_rung1_psd(&f, &u);
 	bmn_rung2_read(&f, &u);
 	bmn_rung3_dart(&f, &u);
+	bmn_rung4_po(&f, &u);
+	bmn_rung5_rtkit(&f, &u);
+	bmn_rung6_dartmap(&f, &u);
+	bmn_rung7_hs(&f, &u);
 
 	dc_puts(&u, "bm-ane-rung0: done, parked\n");
 }
