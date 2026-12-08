@@ -315,6 +315,7 @@ static u32 rung11_cmp_bad;	/* digest mismatches vs ref run */
 static u32 rung11_gold_bad;	/* q0 pack, digest != driver receipt */
 static u32 rung_prog_submits;	/* bmn_prog_run calls attempted */
 static u32 rung_prog_fail;	/* nonzero rc */
+static u32 rung13_stray;	/* post-fin IO_T2H slots still engine-owned */
 
 extern const u8 bmn_prog_pack_blob[];
 extern const u32 bmn_prog_pack_n;
@@ -739,6 +740,29 @@ static void bmn_rung13_dual(struct fdt *f, struct dc_uart *u)
 	for (i = 0; i < 2; i++) {
 		rung_prog_submits++;
 		rung_prog_fail += rc[i] != 0;
+		/* Post-wait drain: after the fin event the IO_T2H ring
+		 * should hold nothing the engine still owns — a nonzero
+		 * take means a stray published event (worth flagging). */
+		{
+			const struct bmn_ring *r =
+				bmn_prog_t2h_ring(&bmn13[i].ch);
+			if (r) {
+				u32 cur = 0;
+				int fin = 0;
+				int taken = bmn_prog_t2h(&bmn13[i].eng, r, &cur,
+							 bmn13_resolve, &bmn13[i],
+							 bmn13[i].prog,
+							 bmn13[i].proc, &fin);
+				rung13_stray += taken;
+				if (taken) {
+					dc_puts(u, "  e");
+					bmn_dec(uart_puts, u, i);
+					dc_puts(u, " stray_t2h=");
+					bmn_dec(uart_puts, u, taken);
+					dc_putc(&*u, '\n');
+				}
+			}
+		}
 		if (st[i] >= 2)
 			bmn_prog_terminate(&bmn13[i].eng, &bmn13[i].io,
 					 bmn13[i].prog, bmn13[i].proc, 4000);
@@ -1041,20 +1065,28 @@ static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
 			}
 		}
 	}
-	if (rung_prog_submits) {
-		dc_puts(u, "rung11/12 RESULT submits=");
-		bmn_dec(uart_puts, u, rung_prog_submits);
-		dc_puts(u, " submit_rc=");
-		bmn_dec(uart_puts, u, rung_prog_fail);
-		dc_puts(u, " cmp=");
-		bmn_dec(uart_puts, u, rung11_cmp_slots);
-		dc_puts(u, " mismatch=");
-		bmn_dec(uart_puts, u, rung11_cmp_bad);
-		dc_puts(u, " gold_bad=");
-		bmn_dec(uart_puts, u, rung11_gold_bad);
-		dc_putc(&*u, '\n');
-	}
 	dc_puts(u, "rung7: done\n");
+}
+
+/* One-line rollup after every submit rung (10/12/13) has run — the
+ * feed's verify step greps this line. */
+static void bmn_result_line(struct dc_uart *u)
+{
+	if (!rung_prog_submits)
+		return;
+	dc_puts(u, "rung11/12 RESULT submits=");
+	bmn_dec(uart_puts, u, rung_prog_submits);
+	dc_puts(u, " submit_rc=");
+	bmn_dec(uart_puts, u, rung_prog_fail);
+	dc_puts(u, " cmp=");
+	bmn_dec(uart_puts, u, rung11_cmp_slots);
+	dc_puts(u, " mismatch=");
+	bmn_dec(uart_puts, u, rung11_cmp_bad);
+	dc_puts(u, " gold_bad=");
+	bmn_dec(uart_puts, u, rung11_gold_bad);
+	dc_puts(u, " stray=");
+	bmn_dec(uart_puts, u, rung13_stray);
+	dc_putc(&*u, '\n');
 }
 
 void bmn_main(void)
@@ -1087,6 +1119,7 @@ void bmn_main(void)
 	bmn_rung6_dartmap(&f, &u);
 	bmn_rung7_hs(&f, &u);
 	bmn_rung13_dual(&f, &u);
+	bmn_result_line(&u);
 
 	dc_puts(&u, "bm-ane-rung0: done, parked\n");
 }

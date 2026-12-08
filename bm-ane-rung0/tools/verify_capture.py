@@ -42,11 +42,11 @@ def main(path: str) -> int:
 
     result = re.search(
         r"rung11/12 RESULT submits=(\d+) submit_rc=(\d+) cmp=(\d+) "
-        r"mismatch=(\d+) gold_bad=(\d+)", log)
+        r"mismatch=(\d+) gold_bad=(\d+) stray=(\d+)", log)
     if result is None:
         ok &= check("RESULT line", False, "no rung11/12 rollup in capture")
         return 1
-    submits, submit_rc, cmp_, mismatch, gold_bad = map(int, result.groups())
+    submits, submit_rc, cmp_, mismatch, gold_bad, stray = map(int, result.groups())
     # M6 2-engine run: rung10 + rung12 + rung13 per engine = 6 submits.
     # submits>0 can't catch a rung that silently skipped.
     ok &= check("submits ran", submits == 6, f"submits={submits} (want 6 on 2-engine M6)")
@@ -55,6 +55,7 @@ def main(path: str) -> int:
                 f"cmp={cmp_} (0 means no second run/engine compared — ref only)")
     ok &= check("digests match", mismatch == 0, f"mismatch={mismatch} of {cmp_}")
     ok &= check("driver gold", gold_bad == 0, f"gold_bad={gold_bad}")
+    ok &= check("no stray events", stray == 0, f"stray={stray} (T2H slots left engine-owned after fin)")
     print(f"RESULT {result.group(0)}")
     return 0 if ok else 1
 
