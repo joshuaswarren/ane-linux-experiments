@@ -47,7 +47,9 @@ def main(path: str) -> int:
         ok &= check("RESULT line", False, "no rung11/12 rollup in capture")
         return 1
     submits, submit_rc, cmp_, mismatch, gold_bad = map(int, result.groups())
-    ok &= check("submits ran", submits > 0, f"submits={submits}")
+    # M6 2-engine run: rung10 + rung12 + rung13 per engine = 6 submits.
+    # submits>0 can't catch a rung that silently skipped.
+    ok &= check("submits ran", submits == 6, f"submits={submits} (want 6 on 2-engine M6)")
     ok &= check("submit rc", submit_rc == 0, f"{submit_rc} nonzero rc of {submits}")
     ok &= check("compares nonzero", cmp_ > 0,
                 f"cmp={cmp_} (0 means no second run/engine compared — ref only)")
