@@ -42,6 +42,19 @@ def main(path: str) -> int:
     # prints, so presence only proves the probe ran — the words themselves
     # are receipt evidence for the quarantine question.
     ok &= check("rung14 done", "rung14: done" in log)
+    # Cross-check: every engine rung 2 probed must reappear in rung 14's
+    # list. An engine that drops out after concurrent submit is the
+    # quarantine signature; a silent skip would pass "rung14 done" alone.
+    def engine_lines(hdr: str, done: str, pat: str) -> set:
+        sec = re.search(hdr + r"\n(.*?)" + done, log, re.S)
+        return set(re.findall(pat, sec.group(1), re.M)) if sec else set()
+    r2 = engine_lines("rung2: engine read set", "rung2: done",
+                      r"^  (ane@[0-9a-f]+):")
+    r14 = engine_lines("rung14: post-submit engine probe", "rung14: done",
+                       r"^  (ane@[0-9a-f]+): CPU_STATUS=")
+    ok &= check("rung14 covers rung2 engines",
+                bool(r2) and r14 == r2,
+                f"rung2={sorted(r2)} rung14={sorted(r14)}")
     ok &= check("parked", "bm-ane-rung0: done, parked" in log)
 
     result = re.search(
