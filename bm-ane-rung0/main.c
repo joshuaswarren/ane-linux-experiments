@@ -308,6 +308,28 @@ static u64 bmn_prog_used;
 static u64 rung11_ref[ANEP_MAX_IO];
 static int rung11_ref_set;
 
+extern const u8 bmn_prog_pack_blob[];
+extern const u32 bmn_prog_pack_n;
+
+/* the staged pack's word-wise FNV-1a and the driver-side digest of
+ * its first dir==1 output, both from the 2026-12-06 dual-ANE cbench
+ * receipt on M6. Gold compares only print when the pack IS q0. */
+#define Q0_PACK_FNV	0xbab3deeaf90e943eULL
+#define Q0_OUT_FNV	0xb93a0c83ce3b6325ULL
+
+static int rung11_pack_is_q0(void)
+{
+	const u32 *w = (const u32 *)bmn_prog_pack_blob;
+	u64 h = 0xcbf29ce484222325ULL;
+	u32 i, words = bmn_prog_pack_n / 4;
+
+	for (i = 0; i < words; i++) {
+		h ^= w[i];
+		h *= 0x100000001b3ULL;
+	}
+	return h == Q0_PACK_FNV;
+}
+
 /* rung-11 readback: per io surface print id/dir/size + FNV-1a-64 +
  * head bytes. The first clean run stores per-slot output digests;
  * every later run (second submit on the same engine, or the second
@@ -315,10 +337,13 @@ static int rung11_ref_set;
 static void rung11_dump(struct dc_uart *u, const struct bmn_prog_surfaces *sf)
 {
 	u32 k;
+	const int q0 = rung11_pack_is_q0();
 
 	for (k = 0; k < sf->nio; k++) {
 		u64 h = 0xcbf29ce484222325ULL;
 		u64 off;
+		const u32 *w = (const u32 *)sf->io_va[k];
+		u32 words = sf->io[k].size / 4;
 
 		dc_puts(u, "      io");
 		bmn_dec(uart_puts, u, sf->io[k].id);
@@ -326,8 +351,11 @@ static void rung11_dump(struct dc_uart *u, const struct bmn_prog_surfaces *sf)
 		bmn_dec(uart_puts, u, sf->io[k].dir);
 		dc_puts(u, " size=0x");
 		bmn_hex(uart_puts, u, sf->io[k].size, 0);
-		for (off = 0; off < sf->io[k].size; off++) {
-			h ^= sf->io_va[k][off];
+		/* word-wise FNV-1a, identical to ane_h18_main.c's digest:
+		 * the number printed compares directly to the driver-side
+		 * q0 receipt (b93a0c83ce3b6325). */
+		for (off = 0; off < words; off++) {
+			h ^= w[off];
 			h *= 0x100000001b3ULL;
 		}
 		dc_puts(u, " fnv=0x");
@@ -343,6 +371,10 @@ static void rung11_dump(struct dc_uart *u, const struct bmn_prog_surfaces *sf)
 				bmn_dec(uart_puts, u,
 					h == rung11_ref[k] ? 1 : 0);
 			}
+			if (q0 && h == Q0_OUT_FNV)
+				dc_puts(u, " gold=1");
+			else if (q0)
+				dc_puts(u, " gold=0");
 		}
 		dc_putc(&*u, '\n');
 	}
