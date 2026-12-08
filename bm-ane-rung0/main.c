@@ -308,6 +308,48 @@ static u64 bmn_prog_used;
 static u64 rung11_ref[ANEP_MAX_IO];
 static int rung11_ref_set;
 
+/* rung-11 readback: per io surface print id/dir/size + FNV-1a-64 +
+ * head bytes. The first clean run stores per-slot output digests;
+ * every later run (second submit on the same engine, or the second
+ * engine) prints match= against them. */
+static void rung11_dump(struct dc_uart *u, const struct bmn_prog_surfaces *sf)
+{
+	u32 k;
+
+	for (k = 0; k < sf->nio; k++) {
+		u64 h = 0xcbf29ce484222325ULL;
+		u64 off;
+
+		dc_puts(u, "      io");
+		bmn_dec(uart_puts, u, sf->io[k].id);
+		dc_puts(u, " dir=");
+		bmn_dec(uart_puts, u, sf->io[k].dir);
+		dc_puts(u, " size=0x");
+		bmn_hex(uart_puts, u, sf->io[k].size, 0);
+		for (off = 0; off < sf->io[k].size; off++) {
+			h ^= sf->io_va[k][off];
+			h *= 0x100000001b3ULL;
+		}
+		dc_puts(u, " fnv=0x");
+		bmn_hex(uart_puts, u, h, 16);
+		dc_puts(u, " head=");
+		for (off = 0; off < 16 && off < sf->io[k].size; off++)
+			bmn_hex(uart_puts, u, sf->io_va[k][off], 2);
+		if (sf->io[k].dir == 1 && k < ANEP_MAX_IO) {
+			if (!rung11_ref_set) {
+				rung11_ref[k] = h;
+			} else {
+				dc_puts(u, " match=");
+				bmn_dec(uart_puts, u,
+					h == rung11_ref[k] ? 1 : 0);
+			}
+		}
+		dc_putc(&*u, '\n');
+	}
+	if (!rung11_ref_set)
+		rung11_ref_set = 1;
+}
+
 #define BMN_PROG_IOVA	0x3100000
 #define PROG_CMD_OFF	0x800		/* pool + this = the 0x400 block */
 #define PROG_TEXT_CONST	0x280		/* matvec's prog_text_const */
@@ -603,51 +645,45 @@ static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
 					dc_puts(u, " rc=");
 					bmn_dec(uart_puts, u, -rc);
 					dc_putc(&*u, '\n');
-					/* rung11: on a clean run read each io surface back
-					 * and print an FNV-1a-64 digest + head bytes;
-					 * dir==1 is the output to compare across engines
-					 * and against the driver-side q0 receipt
-					 * (cbench digest b93a0c83ce3b6325). */
+					/* rung11: on a clean run read each io surface
+					 * back and print an FNV-1a-64 digest + head
+					 * bytes; dir==1 is the output to compare
+					 * across engines and against the driver-side
+					 * q0 receipt (cbench digest
+					 * b93a0c83ce3b6325). */
 					if (!rc) {
-						u32 k;
-						for (k = 0; k < sf.nio; k++) {
-							u64 h = 0xcbf29ce484222325ULL;
-							u64 off;
-							dc_puts(u, "      io");
-							bmn_dec(uart_puts, u, sf.io[k].id);
-							dc_puts(u, " dir=");
-							bmn_dec(uart_puts, u, sf.io[k].dir);
-							dc_puts(u, " size=0x");
-							bmn_hex(uart_puts, u, sf.io[k].size, 0);
-							for (off = 0; off < sf.io[k].size; off++) {
-								h ^= sf.io_va[k][off];
-								h *= 0x100000001b3ULL;
-							}
-							dc_puts(u, " fnv=0x");
-							bmn_hex(uart_puts, u, h, 16);
-							dc_puts(u, " head=");
-							for (off = 0; off < 16 && off < sf.io[k].size; off++)
-								bmn_hex(uart_puts, u, sf.io_va[k][off], 2);
-							/* cross-engine compare: the first
-							 * engine's clean run stores per-slot
-							 * output digests; later engines print
-							 * match= next to them. 0x5a-filled
-							 * before submit, so an unwritten
-							 * buffer shows the sentinel digest
-							 * instead of stale bytes. */
-							if (sf.io[k].dir == 1 && k < ANEP_MAX_IO) {
-								if (!rung11_ref_set) {
-									rung11_ref[k] = h;
-								} else {
-									dc_puts(u, " match=");
-									bmn_dec(uart_puts, u,
-										h == rung11_ref[k] ? 1 : 0);
+						rung11_dump(u, &sf);
+
+						/* rung 12 (chained): repeat submit —
+						 * re-sentinel the outputs, run the same
+						 * pack through a fresh LOAD+CREATE+CALL
+						 * on this engine, read back; match=
+						 * compares against the first run. */
+						{
+							u32 k;
+							for (k = 0; k < sf.nio; k++)
+								if (sf.io[k].dir == 1) {
+									u64 n;
+									for (n = 0; n < sf.io[k].size; n++)
+										sf.io_va[k][n] = 0xa5;
 								}
-							}
-							dc_putc(&*u, '\n');
 						}
-						if (!rung11_ref_set)
-							rung11_ref_set = 1;
+						dc_puts(u, "    rung12 second submit:\n");
+						rc = bmn_prog_run(&eng, &io, &ch,
+								  sf.sec, (int)sf.nsec,
+								  sf.kern_iova, sf.io,
+								  (int)sf.nio,
+								  bmn_prog_resolve, &hs,
+								  4000, &prog, &proc);
+						dc_puts(u, "    rung12 prog=0x");
+						bmn_hex(uart_puts, u, prog, 8);
+						dc_puts(u, " proc=0x");
+						bmn_hex(uart_puts, u, proc, 8);
+						dc_puts(u, " rc=");
+						bmn_dec(uart_puts, u, -rc);
+						dc_putc(&*u, '\n');
+						if (!rc)
+							rung11_dump(u, &sf);
 					}
 				}
 			}
