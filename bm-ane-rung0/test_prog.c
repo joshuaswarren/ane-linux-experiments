@@ -216,7 +216,7 @@ int main(void)
 		put64h(big, 0x30, 0x4000);
 		put32h(big, 0x40, 2); put64h(big, 0x48, 0x5000);
 		put64h(big, 0x50, 0x4040);
-		put32h(big, 0x60, 3); put64h(big, 0x68, 0x300);
+		put32h(big, 0x60, 3); put64h(big, 0x68, 0x280);
 		put64h(big, 0x70, 0x9040);
 		put32h(big, 0x80, 21); put32h(big, 0x84, 0);
 		put64h(big, 0x88, 0x40); put64h(big, 0x90, 0x9340);
@@ -225,7 +225,7 @@ int main(void)
 			big[0x4000 + i] = (u8)(0xa0 + i);
 		for (u32 i = 0; i < 0x5000; i++)
 			big[0x4040 + i] = (u8)(i & 0x7f);
-		for (u32 i = 0; i < 0x300; i++)
+		for (u32 i = 0; i < 0x280; i++)
 			big[0x9040 + i] = 0x55;
 		for (int i = 0; i < 0x40; i++)
 			big[0x9340 + i] = (u8)(0xf0 - i);

@@ -15,6 +15,14 @@ HOSTCFLAGS := -O2 -Wall -Wextra
 
 PAYLOAD_OBJS := entry.o main.o fdt.o dump.o psd.o eng.o dart.o dartmap.o po.o rtkit.o hs.o chan.o iocmd.o prog.o
 
+# Rung-10 pack: stage w82-q0.anep (or another q0-style pack) as
+# pack_q0.anep in this directory and pack_q0.S's strong symbols override
+# main.c's weak no-pack defaults. Untracked on purpose — the blob is a
+# lane-built probe artifact, not source.
+ifneq ($(wildcard pack_q0.anep),)
+PAYLOAD_OBJS += pack_q0.o
+endif
+
 all: payload.bin
 
 payload.bin: payload.elf
@@ -26,6 +34,8 @@ payload.elf: $(PAYLOAD_OBJS)
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c -o $@ $<
 entry.o: entry.S
+	$(CC) $(CFLAGS) -c -o $@ $<
+pack_q0.o: pack_q0.S pack_q0.anep
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 # Host-side test: same fdt.c + dump.c compiled for the build host.

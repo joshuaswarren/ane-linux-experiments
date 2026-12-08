@@ -165,7 +165,7 @@ int bmn_prog_stage(const struct bmn_anep *p, const u8 *pack, u32 pack_n,
 		if (s2 < 0 || s3 < 0 || p->sec[s2].size < PROG_KERN_SPLIT ||
 		    (text_const_off & 7) ||
 		    text_const_off + PROG_KERN_SPLIT > 0x8000 ||
-		    p->sec[s3].size <= text_const_off) {
+		    p->sec[s3].size > text_const_off) {
 			*why = "the text-const copy does not fit the pack";
 			return -1;
 		}
