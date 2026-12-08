@@ -197,6 +197,11 @@ int bmn_prog_stage(const struct bmn_anep *p, const u8 *pack, u32 pack_n,
 		if (p->io[i].dsize)
 			bcpy(s->io_va[i], pack + p->io[i].doff,
 			     p->io[i].dsize);
+		else if (p->io[i].dir == 1) {
+			u64 n;
+			for (n = 0; n < p->io[i].size; n++)
+				s->io_va[i][n] = 0x5a;
+		}
 	}
 	return 0;
 }

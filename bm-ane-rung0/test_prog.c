@@ -208,7 +208,7 @@ int main(void)
 
 		memset(big, 0, sizeof(big));
 		put32h(big, 0, ANEP_MAGIC); put32h(big, 4, ANEP_VERSION);
-		put32h(big, 8, 3); put32h(big, 12, 1);
+		put32h(big, 8, 3); put32h(big, 12, 2);
 		put64h(big, 16, 0x9c00);		/* fsize below */
 		/* sec 1 @0x4000 size 0x40; sec 2 @0x4040 size 0x5000;
 		 * sec 3 @0x9040 size 0x300 */
@@ -221,6 +221,10 @@ int main(void)
 		put32h(big, 0x80, 21); put32h(big, 0x84, 0);
 		put64h(big, 0x88, 0x40); put64h(big, 0x90, 0x9340);
 		put64h(big, 0x98, 0x40);		/* dsize: embedded */
+		/* io id 22 out @0x9380 size 0x40, no embedded payload */
+		put32h(big, 0xa0, 22); put32h(big, 0xa4, 1);
+		put64h(big, 0xa8, 0x40); put64h(big, 0xb0, 0x9380);
+		put64h(big, 0xb8, 0);
 		for (int i = 0; i < 0x40; i++)	/* marker bytes */
 			big[0x4000 + i] = (u8)(0xa0 + i);
 		for (u32 i = 0; i < 0x5000; i++)
@@ -258,6 +262,18 @@ int main(void)
 		/* embedded io payload copied */
 		if (sf.io_va[0] && memcmp(sf.io_va[0], big + 0x9340, 0x40)) {
 			printf("FAIL io payload\n"); bad++;
+		}
+		/* dir==1 surface with no payload carries the 0x5a
+		 * sentinel so an unwritten buffer is falsifiable */
+		if (sf.io_va[1]) {
+			u32 i;
+			for (i = 0; i < sf.io[1].size; i++)
+				if (sf.io_va[1][i] != 0x5a) {
+					printf("FAIL sentinel byte %u\n", i); bad++;
+					break;
+				}
+		} else {
+			printf("FAIL no io1 surface\n"); bad++;
 		}
 		/* sec-3 surface grew to the 32K region */
 		if (apos < 0x8000) {

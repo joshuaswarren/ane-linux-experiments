@@ -305,6 +305,8 @@ static u64 bmn_mal_used;
  * defaults: no pack, the rung reports and skips). */
 static u8 bmn_prog_arena[0x100000] __attribute__((aligned(16384)));
 static u64 bmn_prog_used;
+static u64 rung11_ref[ANEP_MAX_IO];
+static int rung11_ref_set;
 
 #define BMN_PROG_IOVA	0x3100000
 #define PROG_CMD_OFF	0x800		/* pool + this = the 0x400 block */
@@ -626,8 +628,26 @@ static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
 							dc_puts(u, " head=");
 							for (off = 0; off < 16 && off < sf.io[k].size; off++)
 								bmn_hex(uart_puts, u, sf.io_va[k][off], 2);
+							/* cross-engine compare: the first
+							 * engine's clean run stores per-slot
+							 * output digests; later engines print
+							 * match= next to them. 0x5a-filled
+							 * before submit, so an unwritten
+							 * buffer shows the sentinel digest
+							 * instead of stale bytes. */
+							if (sf.io[k].dir == 1 && k < ANEP_MAX_IO) {
+								if (!rung11_ref_set) {
+									rung11_ref[k] = h;
+								} else {
+									dc_puts(u, " match=");
+									bmn_dec(uart_puts, u,
+										h == rung11_ref[k] ? 1 : 0);
+								}
+							}
 							dc_putc(&*u, '\n');
 						}
+						if (!rung11_ref_set)
+							rung11_ref_set = 1;
 					}
 				}
 			}
