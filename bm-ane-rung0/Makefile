@@ -34,9 +34,18 @@ BUILD_ID := $(shell { \
 
 all: payload.bin
 
+# A source edit that leaves main.c untouched still changes BUILD_ID; without
+# this stamp main.o keeps the old -DBMN_BUILD_ID while payload.buildid is
+# rewritten, and the capture pin fails on every build. Depend on the stamp so
+# main.o restamps exactly when the id changes.
+FORCE:
+.buildid: FORCE
+	@tmp=$@.tmp; printf '%s\n' '$(BUILD_ID)' > $$tmp; \
+	  { cmp -s $$tmp $@ && rm -f $$tmp; } || mv $$tmp $@
+
 payload.bin: payload.elf
 	$(CROSS)objcopy -O binary $< $@
-	echo $(BUILD_ID) > payload.buildid
+	cp .buildid payload.buildid
 	# Sidecar the feed preflight reads for the MachO vmsize field —
 	# m1n1 zero-fills [filesize, vmsize), so the field must equal
 	# __bss_end__ of THIS build, not a frozen constant.
@@ -47,7 +56,7 @@ payload.elf: $(PAYLOAD_OBJS)
 
 %.o: %.c
 	$(CC) $(CFLAGS) -MMD -MP -c -o $@ $<
-main.o: main.c
+main.o: main.c .buildid
 	$(CC) $(CFLAGS) -DBMN_BUILD_ID='"$(BUILD_ID)"' -MMD -MP -c -o $@ $<
 entry.o: entry.S
 	$(CC) $(CFLAGS) -c -o $@ $<
