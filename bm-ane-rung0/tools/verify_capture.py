@@ -35,6 +35,9 @@ def main(path: str) -> int:
                 m.group(0) if m else "banner missing")
     ok &= check("rung1 PSD", "rung1: PSD power-on" in log)
     ok &= check("rung7 done", "rung7: done" in log)
+    # M6/T8152 has two ane@ nodes; a rung13 "skip" means an engine
+    # failed bring-up — a real regression, not an optional rung.
+    ok &= check("rung13 done", "rung13: done" in log)
     ok &= check("parked", "bm-ane-rung0: done, parked" in log)
 
     result = re.search(
