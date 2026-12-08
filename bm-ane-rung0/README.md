@@ -95,6 +95,17 @@ rung7: init-block handshake
     SCRATCH3 cleared
     PRINT_ENABLE rc=0 ack 0x0000         [rung 9, IO-ring commands]
     CONFIG_GET rc=0 ack 0x0000 reply+8=0x........
+    rung10 prog=0x........ proc=0x........ rc=0   [q0 pack LOAD+CREATE+CALL]
+    io k: dir 1 size 0x.... fnv 0x................ gold=ok   [rung 11 readback]
+    rung12 second submit:                        [repeat LOAD+CREATE+CALL]
+rung13: dual-engine concurrent submit            [interleaved LOAD/CREATE/CALL]
+  eN stray_t2h=M                                 [only if slots linger]
+  eN io k digest lines                           [per engine readback]
+rung13: done
+rung14: post-submit engine probe                 [read-only health re-probe]
+  ane@419600000: CPU_STATUS=0x........ IPI_PEND=0x........ SCRATCH0..3 = ... SCRATCH7=0x........
+rung14: done
+rung11/12 RESULT submits=6 submit_rc=0 cmp=4 mismatch=0 gold_bad=0 stray=0
 bm-ane-rung0: done, parked
 ```
 

@@ -38,6 +38,10 @@ def main(path: str) -> int:
     # M6/T8152 has two ane@ nodes; a rung13 "skip" means an engine
     # failed bring-up — a real regression, not an optional rung.
     ok &= check("rung13 done", "rung13: done" in log)
+    # rung 14 re-reads each engine's status words post-submit; it always
+    # prints, so presence only proves the probe ran — the words themselves
+    # are receipt evidence for the quarantine question.
+    ok &= check("rung14 done", "rung14: done" in log)
     ok &= check("parked", "bm-ane-rung0: done, parked" in log)
 
     result = re.search(

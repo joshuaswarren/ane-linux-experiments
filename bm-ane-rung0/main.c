@@ -775,6 +775,49 @@ static void bmn_rung13_dual(struct fdt *f, struct dc_uart *u)
 	dc_puts(u, "rung13: done\n");
 }
 
+/* Rung 14: post-submit engine probe. Reads only — after rung 13's
+ * interleaved submit + unwind, re-read each engine's status words so the
+ * capture carries whether concurrent submission left the coprocessors
+ * responsive (the quarantine case in the failure discipline would show as
+ * a stale or re-armed signature in these words). */
+static void bmn_rung14_probe(struct fdt *f, struct dc_uart *u)
+{
+	int after = -1, node;
+
+	dc_puts(u, "rung14: post-submit engine probe\n");
+	while ((node = fdt_node_offset_by_prefix(f, "ane@", after)) >= 0) {
+		int len = 0;
+		const u8 *reg = fdt_getprop(f, node, "reg", &len);
+		struct bmn_bus asc, eng;
+		u32 w[8];
+
+		after = node;
+		if (!reg || len < 16)
+			continue;
+		bmn_bus_mmio_init(&asc, fdt_ld64(reg));
+		bmn_bus_mmio_init(&eng, fdt_ld64(reg) - 0x1600000);
+		bmn_hs_read(&eng, w);
+		dc_puts(u, "  ");
+		dc_puts(u, fdt_node_name(f, node));
+		dc_puts(u, ": CPU_STATUS=0x");
+		bmn_hex(uart_puts, u, bmn_rd(&asc, ENG_CPU_STATUS), 8);
+		dc_puts(u, " IPI_PEND=0x");
+		bmn_hex(uart_puts, u, bmn_rd(&asc, ENG_IPI_PENDING), 8);
+		dc_puts(u, " SCRATCH0..3 = 0x");
+		bmn_hex(uart_puts, u, w[0], 8);
+		dc_puts(u, " 0x");
+		bmn_hex(uart_puts, u, w[1], 8);
+		dc_puts(u, " 0x");
+		bmn_hex(uart_puts, u, w[2], 8);
+		dc_puts(u, " 0x");
+		bmn_hex(uart_puts, u, w[3], 8);
+		dc_puts(u, " SCRATCH7=0x");
+		bmn_hex(uart_puts, u, w[7], 8);
+		dc_putc(&*u, '\n');
+	}
+	dc_puts(u, "rung14: done\n");
+}
+
 static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
 {
 	int after = -1, node;
@@ -1119,6 +1162,7 @@ void bmn_main(void)
 	bmn_rung6_dartmap(&f, &u);
 	bmn_rung7_hs(&f, &u);
 	bmn_rung13_dual(&f, &u);
+	bmn_rung14_probe(&f, &u);
 	bmn_result_line(&u);
 
 	dc_puts(&u, "bm-ane-rung0: done, parked\n");
