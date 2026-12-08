@@ -1,4 +1,4 @@
-# bm-ane-rung0 — bare-metal ANE rungs 0–5 payload (BMN-PAY-1)
+# bm-ane-rung0 — bare-metal ANE rungs 0–14 payload (BMN-PAY-1)
 
 Stage-2 payload for the bare-metal ANE ladder on T8152: alive + device-tree
 dump over DockChannel UART, then the PSD power-on handshake, the engine
@@ -51,6 +51,34 @@ link.
   words and ordering mirror `ane_h18_rtkit_step` exactly; replies queue
   when no TX slot is free. First writes past the rung-1 PSD handshake —
   TX inbox stores only, still bounded.
+- **rung 6** (`dartmap.c`): DART page-table enable — builds per-stream
+  TTBR/TCR tables for each engine's `iommus` pairs and enables the
+  streams (refusals print their reason, e.g. an ERROR latch held over
+  from rung 3). First DART writes.
+- **rung 7** (`hs.c`): init-block handshake — reads the engine-window
+  SCRATCH words (`engine_pa = asc_pa − 0x1600000`), plans the IPC+heap
+  surfaces in the static pool, publishes them, waits `HS_READY`.
+- **rung 8** (`chan.c`): channel table read — dir/type/bit/slots per
+  table entry, then clears SCRATCH3.
+- **rung 9** (`iocmd.c`): IO-ring commands — PRINT_ENABLE and
+  CONFIG_GET on channel 12; first H2T doorbells + T2H ack reads.
+- **rung 10** (`prog.c`): first program submit — the staged pack
+  (weak-symbol q0; the kr packs stay out until the 4 MiB blob wedge is
+  answered on M6) through LOAD_PROGRAM → CREATE_PROCESS →
+  PROCEDURE_CALL → fin wait, then TERMINATE/DESTROY.
+- **rung 11** (`main.c`): io readback — on a clean rung-10 run, each io
+  surface gets an FNV-1a-64 digest + head bytes; dir==1 outputs compare
+  against the driver-side cbench receipt (gold) and across engines.
+- **rung 12**: second submit on the same engine — dir==1 surfaces
+  re-sentinelled to 0xa5, a fresh LOAD+CREATE+CALL, readback matched
+  against rung 11's digests (repeatability, not just once-lucky).
+- **rung 13**: dual-engine concurrent submit — interleaved
+  LOAD/CREATE/CALL across both engines with joined waits, then a
+  post-fin T2H drain counting slots still engine-owned (stray=).
+- **rung 14**: post-submit engine probe — read-only re-read of
+  CPU_STATUS/IPI_PEND/SCRATCH0..3/7 per engine after the rung-13
+  unwind; the quarantine signature would show here, and the verifier
+  requires the probe to cover the same engine set rung 2 probed.
 
 Register values are cited to `docs/baremetal-ane-node-register-map.md`
 (wAY's BMN-REG-1 desk pass). Every device access goes through `bmn_bus`
