@@ -448,6 +448,309 @@ static u64 bmn_mal_alloc(void *ctx, u64 size)
 }
 static void bmn_mal_free(void *ctx, u64 iova) { (void)ctx; (void)iova; }
 
+/* Rung 13: concurrent dual-engine submit. T8152 has two ane@ nodes and
+ * the driver's dual-cbench receipt proves parallel use, so the strongest
+ * remaining claim is that both engines accept programs whose lifetimes
+ * truly overlap (interleaved LOAD/CREATE/CALL, joined waits).
+ *
+ * The rung 7-12 path reuses one static surface set per engine — fine
+ * sequentially, corrupt under concurrency (both DARTs enabled at once,
+ * both engines' rings live in the pool). This rung carries a full
+ * surface set per engine and never touches the rung 7-12 statics. */
+struct bmn13_eng {
+	u64 pgd[DART_NPTE] __attribute__((aligned(16384)));
+	u8 dart_arena[4 << DART_PGSHIFT] __attribute__((aligned(16384)));
+	u8 pool[HS_POOL_SIZE] __attribute__((aligned(16384)));
+	u8 ipc[HS_IPC_MAX] __attribute__((aligned(16384)));
+	u8 heap[0x100000] __attribute__((aligned(16384)));
+	u8 mal[0x100000] __attribute__((aligned(16384)));
+	u8 parena[0x100000] __attribute__((aligned(16384)));
+	u64 mal_used, prog_used;
+	struct bmn_bus eng;
+	struct bmn_hs hs;
+	struct bmn_chan ch;
+	struct bmn_iocmd io;
+	struct bmn_prog_surfaces sf;
+	u32 prog, proc;
+};
+static struct bmn13_eng bmn13[2];
+
+static u8 *bmn13_alloc(void *ctx, u64 size, u64 align, u64 *iova)
+{
+	struct bmn13_eng *e = ctx;
+	u64 a = (size + align - 1) & ~(align - 1);
+
+	if (e->prog_used + a > sizeof(e->parena))
+		return 0;
+	*iova = BMN_PROG_IOVA + e->prog_used;
+	e->prog_used += a;
+	return e->parena + e->prog_used - a;
+}
+
+static u8 *bmn13_resolve(void *ctx, u64 iova, u32 len)
+{
+	struct bmn13_eng *e = ctx;
+	struct { u64 iova; u8 *va; u64 size; } w[5] = {
+		{ e->hs.pool_iova, e->pool, HS_POOL_SIZE },
+		{ e->hs.ipc_iova, e->ipc, e->hs.ipc_size },
+		{ e->hs.heap_iova, e->heap, e->hs.heap_size },
+		{ 0x3000000, e->mal, sizeof(e->mal) },
+		{ BMN_PROG_IOVA, e->parena, sizeof(e->parena) },
+	};
+	int i;
+
+	for (i = 0; i < 5; i++)
+		if (w[i].va && iova >= w[i].iova &&
+		    iova - w[i].iova + len <= w[i].size)
+			return w[i].va + (iova - w[i].iova);
+	return 0;
+}
+
+static u64 bmn13_mal_alloc(void *ctx, u64 size)
+{
+	struct bmn13_eng *e = ctx;
+	u64 iova, a = (size + 0x3fff) & ~0x3fffULL;
+
+	if (e->mal_used + a > sizeof(e->mal))
+		return 0;
+	iova = 0x3000000 + e->mal_used;
+	e->mal_used += a;
+	return iova;
+}
+
+/* Condensed rung-7 bring-up into a per-engine surface set: DART map +
+ * enable, init-block handshake, channel own, IO ring + PRINT_ENABLE.
+ * Returns nonzero on any refusal (engine skipped). */
+static int bmn13_bring_up(struct fdt *f, int node, struct bmn13_eng *e,
+			  struct dc_uart *u)
+{
+	int ilen = 0, len = 0, ino, rlen = 0, rc;
+	const u8 *iommus = fdt_getprop(f, node, "iommus", &ilen);
+	const u8 *reg = fdt_getprop(f, node, "reg", &len);
+	const u8 *rreg;
+	struct bmn_bus db;
+	struct bmn_dart_pt pt;
+	u32 w[8], sid;
+	u64 table;
+	u8 *tv = 0;
+	u64 ti = 0, ts = 0;
+	u16 ack = 0;
+
+	if (!reg || len < 16 || !iommus || ilen < 8)
+		return -1;
+	ino = fdt_node_offset_by_phandle(f, fdt_ld32(iommus));
+	rreg = ino >= 0 ? fdt_getprop(f, ino, "reg", &rlen) : 0;
+	if (!rreg || rlen < 8)
+		return -1;
+	sid = fdt_ld32(iommus + 4);
+
+	dc_puts(u, "  ");
+	dc_puts(u, fdt_node_name(f, node));
+	dc_puts(u, ":\n");
+
+	bmn_bus_mmio_init(&e->eng, fdt_ld64(reg) - 0x1600000);
+	bmn_hs_read(&e->eng, w);
+	e->hs.fw_iova = BMN_HS_FW_IOVA;
+	e->hs.cfg_size = 0x380000;
+	rc = bmn_hs_plan(w, &e->hs);
+	if (rc || e->hs.ipc_size > sizeof(e->ipc) ||
+	    e->hs.heap_size > sizeof(e->heap)) {
+		dc_puts(u, "    plan/surfaces refused\n");
+		return -1;
+	}
+
+	for (int j = 0; j < DART_NPTE; j++)
+		e->pgd[j] = 0;
+	pt.pgd = e->pgd;
+	pt.pgd_pa = (u64)e->pgd;
+	pt.arena_va = (u64 *)e->dart_arena;
+	pt.arena_pa = (u64)e->dart_arena;
+	pt.arena_len = sizeof(e->dart_arena);
+	pt.arena_used = 0;
+	e->hs.pool_iova = 0x2000000;
+	e->hs.ipc_iova = 0x2100000;
+	e->hs.heap_iova = 0x2200000;
+	e->hs.pool_va = e->pool;
+	if (bmn_pt_map(&pt, e->hs.pool_iova, (u64)e->pool,
+		       HS_POOL_SIZE, 0) ||
+	    bmn_pt_map(&pt, e->hs.ipc_iova, (u64)e->ipc,
+		       e->hs.ipc_size, 0) ||
+	    (e->hs.heap_size &&
+	     bmn_pt_map(&pt, e->hs.heap_iova, (u64)e->heap,
+			e->hs.heap_size, 0)) ||
+	    bmn_pt_map(&pt, 0x3000000, (u64)e->mal,
+		       sizeof(e->mal), 0) ||
+	    bmn_pt_map(&pt, BMN_PROG_IOVA, (u64)e->parena,
+		       sizeof(e->parena), 0)) {
+		dc_puts(u, "    surface map failed\n");
+		return -1;
+	}
+	bmn_bus_mmio_init(&db, fdt_ld64(rreg));
+	if (bmn_dart_enable(&db, sid, pt.pgd_pa, 0, uart_puts, u))
+		return -1;
+
+	bmn_hs_block(&e->hs, w[1], w[3]);
+	bmn_hs_publish(&e->eng, e->hs.pool_iova);
+	table = bmn_hs_wait(&e->eng, e->hs.pool_iova, 4000, uart_puts, u);
+	dc_puts(u, "    table=0x");
+	bmn_hex(uart_puts, u, table, 0);
+	dc_putc(&*u, '\n');
+	if (!table)
+		return -1;
+
+	if (table >= e->hs.pool_iova &&
+	    table < e->hs.pool_iova + HS_POOL_SIZE) {
+		tv = e->pool; ti = e->hs.pool_iova; ts = HS_POOL_SIZE;
+	} else if (table >= e->hs.ipc_iova &&
+		   table < e->hs.ipc_iova + e->hs.ipc_size) {
+		tv = e->ipc; ti = e->hs.ipc_iova; ts = e->hs.ipc_size;
+	} else if (e->hs.heap_size && table >= e->hs.heap_iova &&
+		   table < e->hs.heap_iova + e->hs.heap_size) {
+		tv = e->heap; ti = e->hs.heap_iova; ts = e->hs.heap_size;
+	}
+	if (!tv) {
+		dc_puts(u, "    table outside our surfaces\n");
+		return -1;
+	}
+	if (bmn_chan_parse(tv, ti, ts, table, &e->ch)) {
+		dc_puts(u, "    chan parse refused\n");
+		return -1;
+	}
+	bmn_chan_own(&e->ch);
+	if (bmn_chan_ready(&e->eng, 4000)) {
+		dc_puts(u, "    SCRATCH3 stuck\n");
+		return -1;
+	}
+
+	e->mal_used = 0;
+	if (bmn_iocmd_init(&e->io, &e->ch, e->pool, e->hs.pool_iova)) {
+		dc_puts(u, "    no IO ring\n");
+		return -1;
+	}
+	e->io.mal_alloc = bmn13_mal_alloc;
+	e->io.mal_free = bmn_mal_free;
+	e->io.mal_ctx = e;
+	rc = bmn_iocmd(&e->eng, &e->io, CSNE_PRINT_ENABLE,
+		       12, 1, 0, 4000, &ack);
+	dc_puts(u, "    PRINT_ENABLE rc=");
+	bmn_dec(uart_puts, u, -rc);
+	dc_puts(u, " ack 0x");
+	bmn_hex(uart_puts, u, ack, 4);
+	dc_putc(&*u, '\n');
+	if (rc)
+		return -1;
+
+	{
+		const char *why = 0;
+		struct bmn_anep pd;
+
+		e->prog_used = 0;
+		if (bmn_anep_parse(bmn_prog_pack_blob, bmn_prog_pack_n,
+				   &pd, &why) ||
+		    bmn_prog_stage(&pd, bmn_prog_pack_blob,
+				   bmn_prog_pack_n, bmn13_alloc, e,
+				   PROG_TEXT_CONST, &e->sf, &why)) {
+			dc_puts(u, "    stage: ");
+			dc_puts(u, why ? why : "?");
+			dc_putc(&*u, '\n');
+			return -1;
+		}
+	}
+	bmn_iocmd_buf(&e->io, e->pool + PROG_CMD_OFF,
+		      e->hs.pool_iova + PROG_CMD_OFF, PROG_BLOCK);
+	return 0;
+}
+
+static void bmn_rung13_dual(struct fdt *f, struct dc_uart *u)
+{
+	int after = -1, node, n = 0;
+	int rc[2] = { 0, 0 }, st[2] = { 0, 0 };	/* 1=load 2=create 3=call */
+	int i;
+
+	dc_puts(u, "rung13: dual-engine concurrent submit\n");
+	while (n < 2 &&
+	       (node = fdt_node_offset_by_prefix(f, "ane@", after)) >= 0) {
+		after = node;
+		if (!bmn13_bring_up(f, node, &bmn13[n], u))
+			n++;
+	}
+	if (n < 2) {
+		dc_puts(u, "  fewer than two engines live, skip\n");
+		return;
+	}
+	/* Interleave so both engines hold live programs at once: every
+	 * LOAD, then every CREATE, then every CALL, then join both
+	 * waits. This is the receipt the dual-cbench run implies. */
+	for (i = 0; i < 2; i++) {
+		rc[i] = bmn_prog_load(&bmn13[i].eng, &bmn13[i].io,
+				      bmn13[i].sf.sec, (int)bmn13[i].sf.nsec,
+				      bmn13[i].sf.kern_iova, 4000,
+				      &bmn13[i].prog);
+		if (!rc[i]) st[i] = 1;
+		dc_puts(u, "  e");
+		bmn_dec(uart_puts, u, i);
+		dc_puts(u, " load rc=");
+		bmn_dec(uart_puts, u, -rc[i]);
+		dc_puts(u, " prog=0x");
+		bmn_hex(uart_puts, u, bmn13[i].prog, 8);
+		dc_putc(&*u, '\n');
+	}
+	for (i = 0; i < 2; i++) {
+		if (st[i] != 1) continue;
+		rc[i] = bmn_prog_create(&bmn13[i].eng, &bmn13[i].io,
+					bmn13[i].prog, 4000,
+					&bmn13[i].proc);
+		if (!rc[i]) st[i] = 2;
+		dc_puts(u, "  e");
+		bmn_dec(uart_puts, u, i);
+		dc_puts(u, " create rc=");
+		bmn_dec(uart_puts, u, -rc[i]);
+		dc_puts(u, " proc=0x");
+		bmn_hex(uart_puts, u, bmn13[i].proc, 8);
+		dc_putc(&*u, '\n');
+	}
+	for (i = 0; i < 2; i++) {
+		if (st[i] != 2) continue;
+		rc[i] = bmn_prog_call(&bmn13[i].eng, &bmn13[i].io,
+				      bmn13[i].prog, bmn13[i].proc,
+				      bmn13[i].sf.io, (int)bmn13[i].sf.nio,
+				      4000);
+		if (!rc[i]) st[i] = 3;
+		dc_puts(u, "  e");
+		bmn_dec(uart_puts, u, i);
+		dc_puts(u, " call rc=");
+		bmn_dec(uart_puts, u, -rc[i]);
+		dc_putc(&*u, '\n');
+	}
+	for (i = 0; i < 2; i++) {
+		if (st[i] != 3) continue;
+		rc[i] = bmn_prog_wait_fin(&bmn13[i].eng, &bmn13[i].io,
+					  &bmn13[i].ch, bmn13[i].prog,
+					  bmn13[i].proc, bmn13_resolve,
+					  &bmn13[i], 4000);
+		dc_puts(u, "  e");
+		bmn_dec(uart_puts, u, i);
+		dc_puts(u, " wait rc=");
+		bmn_dec(uart_puts, u, -rc[i]);
+		dc_putc(&*u, '\n');
+	}
+	/* Driver unwind discipline per engine, then digest the outputs
+	 * through the same rung-11 path (folds into cmp/gold counters). */
+	for (i = 0; i < 2; i++) {
+		rung_prog_submits++;
+		rung_prog_fail += rc[i] != 0;
+		if (st[i] >= 2)
+			bmn_prog_terminate(&bmn13[i].eng, &bmn13[i].io,
+					 bmn13[i].prog, bmn13[i].proc, 4000);
+		if (st[i] >= 1)
+			bmn_prog_destroy(&bmn13[i].eng, &bmn13[i].io,
+					 bmn13[i].prog, 4000);
+		if (!rc[i])
+			rung11_dump(u, &bmn13[i].sf);
+	}
+	dc_puts(u, "rung13: done\n");
+}
+
 static void bmn_rung7_hs(struct fdt *f, struct dc_uart *u)
 {
 	int after = -1, node;
@@ -783,6 +1086,7 @@ void bmn_main(void)
 	bmn_rung5_rtkit(&f, &u);
 	bmn_rung6_dartmap(&f, &u);
 	bmn_rung7_hs(&f, &u);
+	bmn_rung13_dual(&f, &u);
 
 	dc_puts(&u, "bm-ane-rung0: done, parked\n");
 }

@@ -2,32 +2,48 @@
 # w82-bmn-feed2.sh preflight: prove the staged MachO carries the canonical
 # payload.bin before a real boot burns the feed window on stale bits.
 # Run on jwm1: ./w82-bmn-preflight.sh
-# Exit 0 = READY. Heals two drift modes:
+# Exit 0 = READY. Heals three drift modes:
 #   - stale payload tail (resplices the 0x188 header onto canonical payload)
 #   - vmsize field != __bss_end__ (m1n1's prepare_image zero-fills
-#     [filesize, vmsize); if vmsize == filesize the payload's ~4.4 MiB .bss
+#     [filesize, vmsize); if vmsize == filesize the payload's multi-MiB .bss
 #     lands in stale DRAM — rings/pools must start zeroed)
+#   - filesize field != payload size (a grown payload with a stale field
+#     silently truncates at load)
 set -uo pipefail
 say() { printf "[%s] %s\n" "$(date -u +%H:%M:%S)" "$*"; }
 MACHO="$HOME/scratch/w82-payload.macho"
 PAYLOAD="$HOME/scratch/w82-payload.bin"
-HDR_LEN=392          # 0x188 MachO header (filesize = payload size, payload verbatim)
+HDR_LEN=392          # 0x188 MachO header (vmsize = __bss_end__, payload verbatim)
 VMSIZE_OFF=64        # SEGMENT_64 vmsize field offset in file
-VMSIZE_HEX="00c0490000000000"   # __bss_end__ = 0x49c000, little-endian
+FILESZ_OFF=80        # SEGMENT_64 filesize field offset in file
+VMSIZE_HEX="00c0d50000000000"   # __bss_end__ = 0xd5c000, little-endian
 
 [ -f "$MACHO" ] && [ -f "$PAYLOAD" ] || { say "missing macho or payload"; exit 2; }
 
-vmsz() { od -A n -t x1 -j $VMSIZE_OFF -N 8 "$1" | tr -d ' \n'; }
+field() { od -A n -t x1 -j "$2" -N 8 "$1" | tr -d ' \n'; }
+le64() {  # decimal -> 16-hex-digit little-endian byte string
+  local h; h=$(printf '%016x' "$1")
+  echo "$h" | sed 's/\(..\)\(..\)\(..\)\(..\)\(..\)\(..\)\(..\)\(..\)/\8\7\6\5\4\3\2\1/'
+}
 
 want=$(sha256sum "$PAYLOAD" | cut -d' ' -f1)
 got=$(dd if="$MACHO" bs=1 skip=$HDR_LEN 2>/dev/null | sha256sum | cut -d' ' -f1)
 
-# Fix vmsize first (in-place, no tail change)
-if [ "$(vmsz "$MACHO")" != "$VMSIZE_HEX" ]; then
-  say "vmsize stale ($(vmsz "$MACHO")) — patching to $VMSIZE_HEX"
-  printf '\x00\xc0\x49\x00\x00\x00\x00\x00' | \
+# Heal vmsize (in-place)
+if [ "$(field "$MACHO" $VMSIZE_OFF)" != "$VMSIZE_HEX" ]; then
+  say "vmsize stale ($(field "$MACHO" $VMSIZE_OFF)) — patching to $VMSIZE_HEX"
+  printf '\x00\xc0\xd5\x00\x00\x00\x00\x00' | \
     dd of="$MACHO" bs=1 seek=$VMSIZE_OFF conv=notrunc status=none
-  [ "$(vmsz "$MACHO")" = "$VMSIZE_HEX" ] || { say "vmsize patch failed"; exit 1; }
+  [ "$(field "$MACHO" $VMSIZE_OFF)" = "$VMSIZE_HEX" ] || { say "vmsize patch failed"; exit 1; }
+fi
+
+# Heal filesize (in-place; expected = canonical payload size)
+fsz_want=$(le64 "$(stat -c %s "$PAYLOAD")")
+if [ "$(field "$MACHO" $FILESZ_OFF)" != "$fsz_want" ]; then
+  say "filesize stale ($(field "$MACHO" $FILESZ_OFF)) — patching to $fsz_want"
+  printf "$(echo "$fsz_want" | sed 's/\(..\)/\\x\1/g')" | \
+    dd of="$MACHO" bs=1 seek=$FILESZ_OFF conv=notrunc status=none
+  [ "$(field "$MACHO" $FILESZ_OFF)" = "$fsz_want" ] || { say "filesize patch failed"; exit 1; }
 fi
 
 if [ "$got" = "$want" ]; then
