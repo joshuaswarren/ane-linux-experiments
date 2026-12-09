@@ -21,6 +21,11 @@ On jwm1 `~/scratch/`:
 
 `*.stale` siblings are retired artifacts — never feed them.
 
+Repo ↔ deployed mapping (this repo's `tools/`): `preflight.sh` =
+`w82-bmn-preflight.sh`, `feed.sh` = `w82-bmn-feed2.sh`, `verify_capture.py`
+= `w82-verify-capture.py`. Redeploy = copy the three files under those
+names.
+
 ## Operator sequence
 
 1. `bash ~/scratch/w82-bmn-preflight.sh` — must print `READY macho tail ==
