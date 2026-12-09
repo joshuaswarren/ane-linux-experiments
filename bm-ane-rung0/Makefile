@@ -182,6 +182,15 @@ check: test_host test_psd test_eng test_dart test_dartmap test_po test_rtkit tes
 	./test_iocmd
 	./test_prog
 
+# Feed-chain selftests: no hardware needed. verify_capture runs a
+# synthetic capture + mutants; watch_selftest drives a PTY pair.
+selftest:
+	bash tools/verify_capture_selftest.sh
+	python3 tools/watch_selftest.py
+	@echo "SELFTEST ALL PASS"
+
+.PHONY: selftest
+
 clean:
 	rm -f *.o payload.elf payload.bin test_host test_psd test_eng test_dart test_dartmap test_po test_rtkit test_hs test_chan test_iocmd test_prog
 	rm -f testdata-t8152-graft.dtb
