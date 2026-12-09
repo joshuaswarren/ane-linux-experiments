@@ -64,3 +64,10 @@ preflight, the build pin, receipts, and the real verifier stay live:
 Synthetic captures come from `tools/verify_capture_selftest.sh`'s generator.
 Always drop a `STUBBED-RUN.txt` into the receipt dir afterward — rehearsal
 receipts land in the same `w82-feed-runs/` as real boots.
+
+## Proving the toolchain before a window
+
+`make selftest` in bm-ane-rung0 runs both committed selftests back to back —
+the capture verifier (synthetic capture + six mutants) and the PTY-driven
+watch selftest — and prints `SELFTEST ALL PASS`. Run it after any checkout
+drift before arming a window.
