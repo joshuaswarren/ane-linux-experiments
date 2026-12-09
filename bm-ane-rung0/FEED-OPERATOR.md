@@ -4,6 +4,13 @@ Read this before any boot. The feed chain needs Main's word **in the same
 hour** for the boot; a queue row is not that word. M6 is w73-owned — do not
 touch boot order, kernel or driver state beyond what feed2 does.
 
+## Pre-window environment check (all verified 2026-12-09 on the feed host)
+
+- `~/m6-feed/proxyclient/tools/chainload.py` present
+- `sudo -n` passwordless: `sudo -n true` rc 0 (tuxvdmtool, pkill, rm, kisd, watch all run under it)
+- `~/kisd/target/release/kisd` binary present; `sudo -n tuxvdmtool` answers (0.2.0)
+- `timeout`, `od`, `pkill`, `readlink`, `python3`, `sha256sum`, `dd` all on PATH
+
 ## Armed state (verified 2026-12-09 02:56Z)
 
 On jwm1 `~/scratch/`:
