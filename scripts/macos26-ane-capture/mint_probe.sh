@@ -26,7 +26,6 @@ say "== mint probe $(date -u +%Y-%m-%dT%H:%M:%SZ) =="
 # --- leg 1: bridge build + lineage -------------------------------------
 say "== bridge build =="
 xcrun clang++ -std=c++17 -fblocks -framework Foundation \
-  -F/System/Library/PrivateFrameworks -framework ANECompiler \
   ane-compile-hwx.mm -o ane-compile-hwx >"$ART/bridge-build.log" 2>&1
 BUILD_RC=$?
 say "bridge_build_rc=$BUILD_RC"

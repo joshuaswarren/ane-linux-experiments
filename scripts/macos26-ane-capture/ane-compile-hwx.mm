@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <dlfcn.h>
 #include <mach-o/dyld.h>
 #include <unistd.h>
 #include <vector>
@@ -47,8 +48,24 @@ static int runNormaliser(NSString *norm, NSString *artifact) {
 }
 
 typedef unsigned int ANECStatus;
-extern "C" int ANECCompile(NSDictionary *options, NSDictionary *flags,
-                           void (^callback)(ANECStatus, NSDictionary *));
+typedef void (^ANECCompileCallback)(ANECStatus, NSDictionary *);
+typedef int (*ANECCompileFn)(NSDictionary *, NSDictionary *,
+                             ANECCompileCallback);
+
+// On macOS 26+ ANECompiler.framework has no on-disk binary (dyld cache only),
+// so ANECCompile is resolved at run time; dlopen finds it through the shared
+// cache on every macOS version.
+static ANECCompileFn anecCompile(void) {
+  static ANECCompileFn fn;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    void *handle = dlopen(
+        "/System/Library/PrivateFrameworks/ANECompiler.framework/ANECompiler",
+        RTLD_LAZY | RTLD_LOCAL);
+    fn = handle ? (ANECCompileFn)dlsym(handle, "ANECCompile") : NULL;
+  });
+  return fn;
+}
 
 int main(int argc, char **argv) {
   @autoreleasepool {
@@ -97,13 +114,25 @@ int main(int argc, char **argv) {
       @"TargetArchitecture": architecture,
     };
 
+    ANECCompileFn compile = anecCompile();
+    if (!compile) {
+      std::fprintf(stderr, "cannot resolve ANECCompile via dlopen\n");
+      return 2;
+    }
+
     __block ANECStatus callbackStatus = 0;
     __block bool callbackCalled = false;
-    int result = ANECCompile(options, flags,
-        ^(ANECStatus status, NSDictionary *) {
+    int result = compile(options, flags,
+        ^(ANECStatus status, NSDictionary *info) {
           callbackCalled = true;
           callbackStatus = status;
           std::fprintf(stderr, "callback_status=%u\n", status);
+          // The info dictionary carries the only error detail (for example
+          // ErrorList=InvalidMILProgram); the unified log adds nothing.
+          if (status != 0 && info != nil) {
+            std::fprintf(stderr, "callback_info=%s\n",
+                         info.description.UTF8String);
+          }
           std::fflush(stderr);
         });
     std::printf("ANECCompile=%d callback_status=%u\n", result, callbackStatus);
