@@ -187,6 +187,11 @@ check: test_host test_psd test_eng test_dart test_dartmap test_po test_rtkit tes
 selftest:
 	bash tools/verify_capture_selftest.sh
 	python3 tools/watch_selftest.py
+	@if [ -f $$HOME/scratch/w82-payload.macho ]; then \
+	  bash tools/preflight_selftest.sh; \
+	else \
+	  echo "preflight selftest skipped (armed trio lives on the feed host)"; \
+	fi
 	@echo "SELFTEST ALL PASS"
 
 .PHONY: selftest
