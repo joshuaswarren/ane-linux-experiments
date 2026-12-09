@@ -51,3 +51,16 @@ names.
 rung markers 1–7 + 13 + 14; rung2↔rung14 engine-set equality; `submits==6`
 (2-engine M6); `cmp>0`; `mismatch/gold_bad/stray/unwind == 0`; early-fail on
 a missing rollup.
+
+## Rehearsing without the M6
+
+`tools/feed_stub_rehearsal.py` rewrites feed.sh into a stubbed copy — the
+hardware stages (i2c, tuxvdmtool, kisd, watch, chainload) become stubs while
+preflight, the build pin, receipts, and the real verifier stay live:
+
+    python3 tools/feed_stub_rehearsal.py <deployed feed.sh> /tmp/feed-stub.sh
+    STUBCAP=<synthetic capture> STUBRC=0 bash /tmp/feed-stub.sh
+
+Synthetic captures come from `tools/verify_capture_selftest.sh`'s generator.
+Always drop a `STUBBED-RUN.txt` into the receipt dir afterward — rehearsal
+receipts land in the same `w82-feed-runs/` as real boots.
