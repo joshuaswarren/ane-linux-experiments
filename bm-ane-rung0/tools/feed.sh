@@ -10,7 +10,7 @@ BID=""
 [ -n "$BID" ] || { say "no payload.buildid — not feeding"; exit 2; }
 # Every failure after this point already costs a window attempt; persist a
 # receipt. fail() copies whatever logs exist at that phase (best-effort).
-RUNDIR="$HOME/scratch/w82-feed-runs/$(date -u +%Y%m%dT%H%M%SZ)"
+RUNDIR="$HOME/scratch/w82-feed-runs/$(date -u +%Y%m%dT%H%M%SZ)-$$"
 mkdir -p "$RUNDIR"
 fail() { say "$1"; cp /tmp/w82-feed/wax-watch.log /tmp/w82-feed/wax-chain.log "$KISLOG" "$RUNDIR/" 2>/dev/null; say "receipt: $RUNDIR (phase-fail rc=$2)"; exit "$2"; }
 KISLOG=/tmp/w82-feed/kisd-wax2.log; mkdir -p /tmp/w82-feed; rm -f "$KISLOG" /tmp/w82-feed/wax-watch.log /tmp/w82-feed/wax-chain.log /tmp/w82-feed/kis-wax.bin
