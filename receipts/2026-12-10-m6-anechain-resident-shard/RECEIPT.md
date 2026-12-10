@@ -35,3 +35,19 @@ turns that into either managed eviction (one engine) or full residency
 that fit the slot bound.
 
 Raw data: `abba-report.json`.
+
+## Revision 1 (head d2698c78 — wB4 CHANGES round 1)
+
+- **Memory bound fix**: `load_programs()` no longer retains pack bytes
+  (was ~16.8 MiB traced for eight 2 MiB packs; now ~10 KiB of parsed
+  metadata + path). `retain_mem` re-reads the pack on demand at retain
+  time. Re-measured on the same protocol: A0 8.787476013, B1 0.930311517,
+  B2 0.946692396, A3 8.763603603 → mean_A/mean_B = 8.775539808/0.938501956
+  = **9.35x** (lazy re-read costs ~1.2% on arm B).
+- **Payload fidelity**: arm-parity digests proved determinism only —
+  `CALL_ONE`'s digest is FNV-1a of the first output surface, zeroed on
+  embedded-input packs. Verification leg: all 32 programs retained via
+  `AccelResident.retain_mem` (patched blob) then executed via `CALL_IO`
+  with real 2048-byte row inputs; outputs vs `ref-{row}-{tile}.fp16`
+  goldens: max rel-L2 **5.73e-4 on accel0 and 5.73e-4 on accel1**
+  (32/32 each). Data: `fidelity.json`, `abba-report-head-d2698c78.json`.

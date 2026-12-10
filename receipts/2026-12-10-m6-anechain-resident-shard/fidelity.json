@@ -1,0 +1,18 @@
+{
+  "verify": [
+    {
+      "engine": "/dev/accel/accel0",
+      "checked": 32,
+      "max_rel_l2": 0.0005731693797424999,
+      "worst": "program-26.anep"
+    },
+    {
+      "engine": "/dev/accel/accel1",
+      "checked": 32,
+      "max_rel_l2": 0.0005731693797424999,
+      "worst": "program-26.anep"
+    }
+  ],
+  "ok": true,
+  "ts": "2026-12-10T10:08:45Z"
+}
