@@ -1,0 +1,263 @@
+{
+ "checked": 32,
+ "all_fnv_match": true,
+ "worst_rel_l2": 0.0005726814270019531,
+ "rows": [
+  {
+   "prog": "program-0.anep",
+   "call_one_digest": "eea8fb86d5bd1955",
+   "call_multi_fnv": "eea8fb86d5bd1955",
+   "fnv_match": true,
+   "rel_l2": 0.0005135536193847656,
+   "lat_one_ns": 247667
+  },
+  {
+   "prog": "program-1.anep",
+   "call_one_digest": "1bfeab9111c8746c",
+   "call_multi_fnv": "1bfeab9111c8746c",
+   "fnv_match": true,
+   "rel_l2": 0.0004887580871582031,
+   "lat_one_ns": 248083
+  },
+  {
+   "prog": "program-2.anep",
+   "call_one_digest": "48cf7875f534eb3c",
+   "call_multi_fnv": "48cf7875f534eb3c",
+   "fnv_match": true,
+   "rel_l2": 0.0005230903625488281,
+   "lat_one_ns": 363667
+  },
+  {
+   "prog": "program-3.anep",
+   "call_one_digest": "804288788490cddb",
+   "call_multi_fnv": "804288788490cddb",
+   "fnv_match": true,
+   "rel_l2": 0.0004780292510986328,
+   "lat_one_ns": 329083
+  },
+  {
+   "prog": "program-4.anep",
+   "call_one_digest": "43a4cf27a0c5270f",
+   "call_multi_fnv": "43a4cf27a0c5270f",
+   "fnv_match": true,
+   "rel_l2": 0.0005521774291992188,
+   "lat_one_ns": 399876
+  },
+  {
+   "prog": "program-5.anep",
+   "call_one_digest": "aaf1b77f76b19628",
+   "call_multi_fnv": "aaf1b77f76b19628",
+   "fnv_match": true,
+   "rel_l2": 0.0005049705505371094,
+   "lat_one_ns": 374752
+  },
+  {
+   "prog": "program-6.anep",
+   "call_one_digest": "728a6c646e30255c",
+   "call_multi_fnv": "728a6c646e30255c",
+   "fnv_match": true,
+   "rel_l2": 0.0004601478576660156,
+   "lat_one_ns": 249542
+  },
+  {
+   "prog": "program-7.anep",
+   "call_one_digest": "fa0a6b77e0383811",
+   "call_multi_fnv": "fa0a6b77e0383811",
+   "fnv_match": true,
+   "rel_l2": 0.0005288124084472656,
+   "lat_one_ns": 369127
+  },
+  {
+   "prog": "program-8.anep",
+   "call_one_digest": "8af742693e52bbe7",
+   "call_multi_fnv": "8af742693e52bbe7",
+   "fnv_match": true,
+   "rel_l2": 0.0005097389221191406,
+   "lat_one_ns": 417126
+  },
+  {
+   "prog": "program-9.anep",
+   "call_one_digest": "e6b4df3156900e98",
+   "call_multi_fnv": "e6b4df3156900e98",
+   "fnv_match": true,
+   "rel_l2": 0.0004935264587402344,
+   "lat_one_ns": 442875
+  },
+  {
+   "prog": "program-10.anep",
+   "call_one_digest": "76e3b0c1952f6129",
+   "call_multi_fnv": "76e3b0c1952f6129",
+   "fnv_match": true,
+   "rel_l2": 0.0005140304565429688,
+   "lat_one_ns": 244000
+  },
+  {
+   "prog": "program-11.anep",
+   "call_one_digest": "d3a2bcc8abf154a5",
+   "call_multi_fnv": "d3a2bcc8abf154a5",
+   "fnv_match": true,
+   "rel_l2": 0.0004916191101074219,
+   "lat_one_ns": 322167
+  },
+  {
+   "prog": "program-12.anep",
+   "call_one_digest": "e2e61ec3351ca705",
+   "call_multi_fnv": "e2e61ec3351ca705",
+   "fnv_match": true,
+   "rel_l2": 0.0004892349243164062,
+   "lat_one_ns": 259043
+  },
+  {
+   "prog": "program-13.anep",
+   "call_one_digest": "fb1b578f8c28d8a1",
+   "call_multi_fnv": "fb1b578f8c28d8a1",
+   "fnv_match": true,
+   "rel_l2": 0.0005154609680175781,
+   "lat_one_ns": 426333
+  },
+  {
+   "prog": "program-14.anep",
+   "call_one_digest": "9be9fa1262e4b2fa",
+   "call_multi_fnv": "9be9fa1262e4b2fa",
+   "fnv_match": true,
+   "rel_l2": 0.0005207061767578125,
+   "lat_one_ns": 338627
+  },
+  {
+   "prog": "program-15.anep",
+   "call_one_digest": "3670f62cf7af5738",
+   "call_multi_fnv": "3670f62cf7af5738",
+   "fnv_match": true,
+   "rel_l2": 0.0005140304565429688,
+   "lat_one_ns": 426375
+  },
+  {
+   "prog": "program-16.anep",
+   "call_one_digest": "6671f3f9f9581544",
+   "call_multi_fnv": "6671f3f9f9581544",
+   "fnv_match": true,
+   "rel_l2": 0.000514984130859375,
+   "lat_one_ns": 421293
+  },
+  {
+   "prog": "program-17.anep",
+   "call_one_digest": "37b54a791d3576ea",
+   "call_multi_fnv": "37b54a791d3576ea",
+   "fnv_match": true,
+   "rel_l2": 0.0004944801330566406,
+   "lat_one_ns": 379376
+  },
+  {
+   "prog": "program-18.anep",
+   "call_one_digest": "c7bf10275e04ac3b",
+   "call_multi_fnv": "c7bf10275e04ac3b",
+   "fnv_match": true,
+   "rel_l2": 0.0005130767822265625,
+   "lat_one_ns": 418833
+  },
+  {
+   "prog": "program-19.anep",
+   "call_one_digest": "42052d6a7b07a66d",
+   "call_multi_fnv": "42052d6a7b07a66d",
+   "fnv_match": true,
+   "rel_l2": 0.0004973411560058594,
+   "lat_one_ns": 434543
+  },
+  {
+   "prog": "program-20.anep",
+   "call_one_digest": "dc9bf212563c5301",
+   "call_multi_fnv": "dc9bf212563c5301",
+   "fnv_match": true,
+   "rel_l2": 0.0004954338073730469,
+   "lat_one_ns": 315291
+  },
+  {
+   "prog": "program-21.anep",
+   "call_one_digest": "9995ee7e45aac258",
+   "call_multi_fnv": "9995ee7e45aac258",
+   "fnv_match": true,
+   "rel_l2": 0.0005159378051757812,
+   "lat_one_ns": 316459
+  },
+  {
+   "prog": "program-22.anep",
+   "call_one_digest": "5076405b88c12309",
+   "call_multi_fnv": "5076405b88c12309",
+   "fnv_match": true,
+   "rel_l2": 0.00048828125,
+   "lat_one_ns": 345334
+  },
+  {
+   "prog": "program-23.anep",
+   "call_one_digest": "3323a57fe7e422db",
+   "call_multi_fnv": "3323a57fe7e422db",
+   "fnv_match": true,
+   "rel_l2": 0.0005245208740234375,
+   "lat_one_ns": 424041
+  },
+  {
+   "prog": "program-24.anep",
+   "call_one_digest": "22ada2ae5151a94f",
+   "call_multi_fnv": "22ada2ae5151a94f",
+   "fnv_match": true,
+   "rel_l2": 0.0004863739013671875,
+   "lat_one_ns": 420167
+  },
+  {
+   "prog": "program-25.anep",
+   "call_one_digest": "c1873561982f4a67",
+   "call_multi_fnv": "c1873561982f4a67",
+   "fnv_match": true,
+   "rel_l2": 0.000514984130859375,
+   "lat_one_ns": 407334
+  },
+  {
+   "prog": "program-26.anep",
+   "call_one_digest": "531a4220291ebcec",
+   "call_multi_fnv": "531a4220291ebcec",
+   "fnv_match": true,
+   "rel_l2": 0.0005726814270019531,
+   "lat_one_ns": 464125
+  },
+  {
+   "prog": "program-27.anep",
+   "call_one_digest": "f5566baec017db95",
+   "call_multi_fnv": "f5566baec017db95",
+   "fnv_match": true,
+   "rel_l2": 0.00048613548278808594,
+   "lat_one_ns": 450251
+  },
+  {
+   "prog": "program-28.anep",
+   "call_one_digest": "c78e0e2ab74b52c1",
+   "call_multi_fnv": "c78e0e2ab74b52c1",
+   "fnv_match": true,
+   "rel_l2": 0.0005049705505371094,
+   "lat_one_ns": 360250
+  },
+  {
+   "prog": "program-29.anep",
+   "call_one_digest": "cde2011fc542ee8d",
+   "call_multi_fnv": "cde2011fc542ee8d",
+   "fnv_match": true,
+   "rel_l2": 0.0004658699035644531,
+   "lat_one_ns": 432625
+  },
+  {
+   "prog": "program-30.anep",
+   "call_one_digest": "2c7a7fce6eedb48a",
+   "call_multi_fnv": "2c7a7fce6eedb48a",
+   "fnv_match": true,
+   "rel_l2": 0.00045108795166015625,
+   "lat_one_ns": 318501
+  },
+  {
+   "prog": "program-31.anep",
+   "call_one_digest": "3713ca3070eead9c",
+   "call_multi_fnv": "3713ca3070eead9c",
+   "fnv_match": true,
+   "rel_l2": 0.000499725341796875,
+   "lat_one_ns": 406126
+  }
+ ]
+}

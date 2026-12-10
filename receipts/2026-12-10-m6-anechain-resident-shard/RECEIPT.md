@@ -51,3 +51,22 @@ Raw data: `abba-report.json`.
   with real 2048-byte row inputs; outputs vs `ref-{row}-{tile}.fp16`
   goldens: max rel-L2 **5.73e-4 on accel0 and 5.73e-4 on accel1**
   (32/32 each). Data: `fidelity.json`, `abba-report-head-d2698c78.json`.
+
+## Revision 2 (head 3cbbc729 — wB4 CHANGES round 2)
+
+- **Timed-path input fidelity**: `retain_mem` no longer always zeroes
+  embedded input records. `_anep_unembed()` parses the io table and
+  zeroes only dir-0 records that carry data, and only when the program
+  will be driven by bound calls (`unembed_inputs=`). The runner marks a
+  program unembed iff some step binds inputs to it; embedded-call
+  programs retain unpatched so `CALL_ONE` feeds the real input.
+- **Evidence the benchmarked path is the golden-checked path**: the
+  A/B/B/A re-run's 32 digests are now all distinct (arm A0 p0 =
+  `eea8fb86d5bd1955`); for all 32 programs, `fnv1a_u32(CALL_MULTI out |
+  embedded x)` equals the `CALL_ONE` digest, and out vs
+  `ref-{row}-{tile}.fp16` worst rel-L2 = **5.73e-4**.
+- **Re-measured ABBA** (same protocol): A0 8.817170022, B1 0.919129970,
+  B2 0.917053798, A3 8.802354158 → mean_A/mean_B = 8.809762090/0.918091884
+  = **9.60x**; digests identical per program across all four runs.
+  Data: `abba-report-head-3cbbc729.json`,
+  `fidelity-call-one-head-3cbbc729.json`.
