@@ -88,3 +88,17 @@ Raw data: `abba-report.json`.
   parity identical; fidelity leg 32/32 fnv match, worst rel-L2 5.73e-4.
   Data: `abba-report-head-ddfdf420.json`,
   `fidelity-call-one-head-ddfdf420.json`.
+
+## Revision 4 (head 61f537cf — wB4 CHANGES round 4)
+
+- **Single-read retain**: `_retain` now parses the ANEP sections and io
+  records from the exact buffer RETAIN_MEM pins — a pack swapped on
+  disk between `load_programs` and retain can no longer desync layout,
+  IOVA class or emitted calls from the resident program. The slot
+  entry stores that parse; `_step` validates surfaces/output sizes
+  against it. Regression test: swap the file after load, the step
+  naming the new pack's surface runs, the stale-surface step is
+  refused, pinned blob is the new pack.
+- **Re-measured** (same protocol): legs A0 8.8537 / B1 0.9373 /
+  B2 0.9353 / A3 8.8355 → mean-pair **9.45x**; 32 distinct digests,
+  parity identical. Data: `abba-report-head-61f537cf.json`.
