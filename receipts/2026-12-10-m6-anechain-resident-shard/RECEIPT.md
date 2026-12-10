@@ -70,3 +70,21 @@ Raw data: `abba-report.json`.
   = **9.60x**; digests identical per program across all four runs.
   Data: `abba-report-head-3cbbc729.json`,
   `fidelity-call-one-head-3cbbc729.json`.
+
+## Revision 3 (head ddfdf420 — wB4 CHANGES round 3)
+
+- **Per-surface un-embed**: `_anep_unembed(blob, surfaces)` zeroes only
+  the embedded input records a bound call actually names — the driver
+  checks `doff/dsize` per *requested* surface (`ane_h18_res_resolve`,
+  ane_h18_main.c:5056), so unbinding extra records only destroyed input
+  the program still reads on `CALL_ONE`. The runner's per-program set is
+  the surface ids its steps feed — always disjoint from embedded
+  records (surface checks refuse embedded-surface binds) — so every
+  path now retains verbatim, including mixed bound+embedded use.
+  `retain_mem(unembed_inputs=)`: True = all records (direct callers
+  that bind an embedded surface), iterable = those ids, falsy = none.
+- **Re-measured** (same protocol): legs A0 8.9946 / B1 0.9383 /
+  B2 0.9270 / A3 8.8252 → mean-pair **9.55x**; 32 distinct digests,
+  parity identical; fidelity leg 32/32 fnv match, worst rel-L2 5.73e-4.
+  Data: `abba-report-head-ddfdf420.json`,
+  `fidelity-call-one-head-ddfdf420.json`.
