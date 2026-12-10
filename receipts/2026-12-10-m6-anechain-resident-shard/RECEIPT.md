@@ -102,3 +102,29 @@ Raw data: `abba-report.json`.
 - **Re-measured** (same protocol): legs A0 8.8537 / B1 0.9373 /
   B2 0.9353 / A3 8.8355 → mean-pair **9.45x**; 32 distinct digests,
   parity identical. Data: `abba-report-head-61f537cf.json`.
+
+## Revision 5 (head b701d95a — wB4 CHANGES round 5)
+
+- **Per-slot resident class**: the IOVA class now lives on each
+  per-engine slot entry, not the shared `_classes` map - a pack
+  swapped on disk and re-retained on engine 1 no longer rewrites the
+  class of the copy still resident on engine 0, so a same-class retain
+  there still frees it first. Regression test swaps spec layout
+  between two `_retain` calls on different engines and asserts the
+  free precedes the colliding retain (37 tests).
+- **Re-measured** (same protocol): legs A0 8.8324 / B1 0.9328 /
+  B2 0.9398 / A3 8.7621 → mean-pair **9.45x**; 32 distinct digests,
+  parity identical. Data: `abba-report-head-b701d95a.json`.
+
+## Revision 6 (head bab9ef44 — wB4 CHANGES round 6)
+
+- **Lifecycle FREE failure**: the slot entry leaves the table only
+  after FREE succeeds; a failed FREE marks the engine's resident
+  session dead and every later step on it is refused before any ioctl
+  goes out (the eviction can no longer be trusted once the kernel
+  side says no). Other engines' sessions are unaffected. Regression
+  test: `BusyFreeAccelDev` raises EBUSY on FREE - the victim's entry
+  stays in the table, no further retain/call leaves the halted
+  session, the sibling engine's session completes (38 tests).
+- Unit-only change; no hardware re-run (lifecycle bookkeeping, no
+  timing path touched).
