@@ -1,0 +1,137 @@
+{
+  "arms": {
+    "A0": "non-resident serial accel0 (retain/call/free per wave)",
+    "A1": "resident accel0, hot loop calls only",
+    "B1": "resident accel0+accel1 disjoint waves, 2 threads"
+  },
+  "dirs": {
+    "blk0-down": {
+      "order": [
+        "A0",
+        "A1",
+        "B1"
+      ],
+      "A0": {
+        "calls": 128,
+        "wall_ns": 3937758469,
+        "calls_per_s": 32.50580273210759,
+        "call_us_med": 292.0
+      },
+      "A1": {
+        "calls": 9600,
+        "wall_ns": 3382973486,
+        "calls_per_s": 2837.740242342532,
+        "call_us_med": 283.751
+      },
+      "B1": {
+        "calls": 19200,
+        "wall_ns": 3711327698,
+        "calls_per_s": 5173.350768876244,
+        "call_us_med_e0": 288.625,
+        "call_us_med_e1": 288.666
+      }
+    },
+    "blk0-gate-A": {
+      "order": [
+        "A0",
+        "B1",
+        "A1"
+      ],
+      "A0": {
+        "calls": 128,
+        "wall_ns": 3894246840,
+        "calls_per_s": 32.869000158192335,
+        "call_us_med": 286.083
+      },
+      "B1": {
+        "calls": 19200,
+        "wall_ns": 3221807972,
+        "calls_per_s": 5959.386830892105,
+        "call_us_med_e0": 279.999,
+        "call_us_med_e1": 280.041
+      },
+      "A1": {
+        "calls": 9600,
+        "wall_ns": 2854952339,
+        "calls_per_s": 3362.5780258603468,
+        "call_us_med": 276.5
+      }
+    },
+    "blk0-gate-B": {
+      "order": [
+        "A0",
+        "A1",
+        "B1"
+      ],
+      "A0": {
+        "calls": 128,
+        "wall_ns": 4025833594,
+        "calls_per_s": 31.794657432132304,
+        "call_us_med": 279.75
+      },
+      "A1": {
+        "calls": 9600,
+        "wall_ns": 3045416287,
+        "calls_per_s": 3152.278406397056,
+        "call_us_med": 276.541
+      },
+      "B1": {
+        "calls": 19200,
+        "wall_ns": 2917225981,
+        "calls_per_s": 6581.595023851531,
+        "call_us_med_e0": 278.334,
+        "call_us_med_e1": 278.374
+      }
+    },
+    "blk0-up-A": {
+      "order": [
+        "A0",
+        "B1",
+        "A1"
+      ],
+      "A0": {
+        "calls": 128,
+        "wall_ns": 4000410221,
+        "calls_per_s": 31.996718568528024,
+        "call_us_med": 291.333
+      },
+      "B1": {
+        "calls": 19200,
+        "wall_ns": 3083958688,
+        "calls_per_s": 6225.7643316394515,
+        "call_us_med_e0": 279.834,
+        "call_us_med_e1": 279.916
+      },
+      "A1": {
+        "calls": 9600,
+        "wall_ns": 3032274152,
+        "calls_per_s": 3165.9406500787927,
+        "call_us_med": 276.916
+      }
+    }
+  },
+  "boot_id": "1f8691df-f825-45a8-924c-e46876139925",
+  "wave": 16,
+  "rounds_res": 600,
+  "totals": {
+    "A0": {
+      "calls": 512,
+      "wall_s": 15.858,
+      "calls_per_s": 32.3
+    },
+    "A1": {
+      "calls": 38400,
+      "wall_s": 12.316,
+      "calls_per_s": 3118.0
+    },
+    "B1": {
+      "calls": 76800,
+      "wall_s": 12.934,
+      "calls_per_s": 5937.7
+    },
+    "speedup_resident_dual_vs_single": 1.904,
+    "speedup_resident_single_vs_old": 96.533,
+    "speedup_resident_dual_vs_old": 183.83
+  },
+  "ts": "2026-12-10T09:37:24Z"
+}
