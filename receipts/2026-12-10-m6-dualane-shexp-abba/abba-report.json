@@ -1,0 +1,459 @@
+{
+  "arms": {
+    "A": "accel0 only",
+    "B": "accel0+accel1 striped by 16-prog wave"
+  },
+  "dirs": {
+    "blk0-down": {
+      "order": [
+        "A",
+        "B"
+      ],
+      "ratio_A_over_B": 1.107,
+      "A": {
+        "programs": 128,
+        "max_rel_l2": 0.0005878207364911319,
+        "worst": "program-8.anep",
+        "wall_ns": 4574117784,
+        "call_us_med": 294.039
+      },
+      "B": {
+        "programs": 128,
+        "max_rel_l2": 0.0005878207364911319,
+        "worst": "program-8.anep",
+        "wall_ns": 4133517209,
+        "call_us_med": 290.955
+      }
+    },
+    "blk0-gate-A": {
+      "order": [
+        "B",
+        "A"
+      ],
+      "ratio_A_over_B": 0.983,
+      "A": {
+        "programs": 64,
+        "max_rel_l2": 0.0005731693797424999,
+        "worst": "program-26.anep",
+        "wall_ns": 2038001630,
+        "call_us_med": 283.582
+      },
+      "B": {
+        "programs": 64,
+        "max_rel_l2": 0.0005731693797424999,
+        "worst": "program-26.anep",
+        "wall_ns": 2072622703,
+        "call_us_med": 280.289
+      }
+    },
+    "blk0-gate-B": {
+      "order": [
+        "A",
+        "B"
+      ],
+      "ratio_A_over_B": 0.946,
+      "A": {
+        "programs": 64,
+        "max_rel_l2": 0.0005585445694495286,
+        "worst": "program-12.anep",
+        "wall_ns": 1938086681,
+        "call_us_med": 284.956
+      },
+      "B": {
+        "programs": 64,
+        "max_rel_l2": 0.0005585445694495286,
+        "worst": "program-12.anep",
+        "wall_ns": 2047722232,
+        "call_us_med": 280.872
+      }
+    },
+    "blk0-up-A": {
+      "order": [
+        "B",
+        "A"
+      ],
+      "ratio_A_over_B": 1.038,
+      "A": {
+        "programs": 64,
+        "max_rel_l2": 0.0005700338738946495,
+        "worst": "program-27.anep",
+        "wall_ns": 1987668820,
+        "call_us_med": 412.455
+      },
+      "B": {
+        "programs": 64,
+        "max_rel_l2": 0.0005700338738946495,
+        "worst": "program-27.anep",
+        "wall_ns": 1914776753,
+        "call_us_med": 283.788
+      }
+    },
+    "blk0-up-B": {
+      "order": [
+        "A",
+        "B"
+      ],
+      "ratio_A_over_B": 0.999,
+      "A": {
+        "programs": 64,
+        "max_rel_l2": 0.00057077959214279,
+        "worst": "program-41.anep",
+        "wall_ns": 1955990705,
+        "call_us_med": 283.707
+      },
+      "B": {
+        "programs": 64,
+        "max_rel_l2": 0.00057077959214279,
+        "worst": "program-41.anep",
+        "wall_ns": 1957167694,
+        "call_us_med": 279.664
+      }
+    },
+    "blk1-down": {
+      "order": [
+        "B",
+        "A"
+      ],
+      "ratio_A_over_B": 0.926,
+      "A": {
+        "programs": 128,
+        "max_rel_l2": 0.0004562945152981206,
+        "worst": "program-0.anep",
+        "wall_ns": 4054581802,
+        "call_us_med": 347.373
+      },
+      "B": {
+        "programs": 128,
+        "max_rel_l2": 0.0004562945152981206,
+        "worst": "program-0.anep",
+        "wall_ns": 4376779882,
+        "call_us_med": 290.33
+      }
+    },
+    "blk1-gate-A": {
+      "order": [
+        "A",
+        "B"
+      ],
+      "ratio_A_over_B": 1.035,
+      "A": {
+        "programs": 64,
+        "max_rel_l2": 0.0004807360355690308,
+        "worst": "program-0.anep",
+        "wall_ns": 2065185689,
+        "call_us_med": 294.831
+      },
+      "B": {
+        "programs": 64,
+        "max_rel_l2": 0.0004807360355690308,
+        "worst": "program-0.anep",
+        "wall_ns": 1994641498,
+        "call_us_med": 281.457
+      }
+    },
+    "blk1-gate-B": {
+      "order": [
+        "B",
+        "A"
+      ],
+      "ratio_A_over_B": 1.034,
+      "A": {
+        "programs": 64,
+        "max_rel_l2": 0.0005049393078550276,
+        "worst": "program-46.anep",
+        "wall_ns": 2047118501,
+        "call_us_med": 287.665
+      },
+      "B": {
+        "programs": 64,
+        "max_rel_l2": 0.0005049393078550276,
+        "worst": "program-46.anep",
+        "wall_ns": 1980044985,
+        "call_us_med": 515.955
+      }
+    },
+    "blk1-up-A": {
+      "order": [
+        "A",
+        "B"
+      ],
+      "ratio_A_over_B": 0.943,
+      "A": {
+        "programs": 64,
+        "max_rel_l2": 0.00045165394213829294,
+        "worst": "program-25.anep",
+        "wall_ns": 1948520556,
+        "call_us_med": 295.957
+      },
+      "B": {
+        "programs": 64,
+        "max_rel_l2": 0.00045165394213829294,
+        "worst": "program-25.anep",
+        "wall_ns": 2066767013,
+        "call_us_med": 281.08
+      }
+    },
+    "blk1-up-B": {
+      "order": [
+        "B",
+        "A"
+      ],
+      "ratio_A_over_B": 1.026,
+      "A": {
+        "programs": 64,
+        "max_rel_l2": 0.0004807541987914616,
+        "worst": "program-41.anep",
+        "wall_ns": 2074760411,
+        "call_us_med": 280.207
+      },
+      "B": {
+        "programs": 64,
+        "max_rel_l2": 0.0004807541987914616,
+        "worst": "program-41.anep",
+        "wall_ns": 2021429778,
+        "call_us_med": 304.33
+      }
+    },
+    "blk2-down": {
+      "order": [
+        "A",
+        "B"
+      ],
+      "ratio_A_over_B": 1.074,
+      "A": {
+        "programs": 128,
+        "max_rel_l2": 0.0004708428775661596,
+        "worst": "program-113.anep",
+        "wall_ns": 4498425403,
+        "call_us_med": 290.165
+      },
+      "B": {
+        "programs": 128,
+        "max_rel_l2": 0.0004708428775661596,
+        "worst": "program-113.anep",
+        "wall_ns": 4189426465,
+        "call_us_med": 288.789
+      }
+    },
+    "blk2-gate-A": {
+      "order": [
+        "B",
+        "A"
+      ],
+      "ratio_A_over_B": 1.021,
+      "A": {
+        "programs": 64,
+        "max_rel_l2": 0.00044398701659090374,
+        "worst": "program-15.anep",
+        "wall_ns": 2059885693,
+        "call_us_med": 281.79
+      },
+      "B": {
+        "programs": 64,
+        "max_rel_l2": 0.00044398701659090374,
+        "worst": "program-15.anep",
+        "wall_ns": 2017545470,
+        "call_us_med": 282.539
+      }
+    },
+    "blk2-gate-B": {
+      "order": [
+        "A",
+        "B"
+      ],
+      "ratio_A_over_B": 0.982,
+      "A": {
+        "programs": 64,
+        "max_rel_l2": 0.0004672830155238453,
+        "worst": "program-36.anep",
+        "wall_ns": 2060625975,
+        "call_us_med": 325.081
+      },
+      "B": {
+        "programs": 64,
+        "max_rel_l2": 0.0004672830155238453,
+        "worst": "program-36.anep",
+        "wall_ns": 2098167778,
+        "call_us_med": 282.456
+      }
+    },
+    "blk2-up-A": {
+      "order": [
+        "B",
+        "A"
+      ],
+      "ratio_A_over_B": 1.008,
+      "A": {
+        "programs": 64,
+        "max_rel_l2": 0.0004519980644420123,
+        "worst": "program-28.anep",
+        "wall_ns": 2097179611,
+        "call_us_med": 283.914
+      },
+      "B": {
+        "programs": 64,
+        "max_rel_l2": 0.0004519980644420123,
+        "worst": "program-28.anep",
+        "wall_ns": 2080842025,
+        "call_us_med": 333.123
+      }
+    },
+    "blk2-up-B": {
+      "order": [
+        "A",
+        "B"
+      ],
+      "ratio_A_over_B": 0.991,
+      "A": {
+        "programs": 64,
+        "max_rel_l2": 0.000455530575282923,
+        "worst": "program-43.anep",
+        "wall_ns": 2098426515,
+        "call_us_med": 303.705
+      },
+      "B": {
+        "programs": 64,
+        "max_rel_l2": 0.000455530575282923,
+        "worst": "program-43.anep",
+        "wall_ns": 2117499665,
+        "call_us_med": 282.831
+      }
+    },
+    "blk3-down": {
+      "order": [
+        "B",
+        "A"
+      ],
+      "ratio_A_over_B": 0.938,
+      "A": {
+        "programs": 128,
+        "max_rel_l2": 0.00046575102434030997,
+        "worst": "program-96.anep",
+        "wall_ns": 4239155202,
+        "call_us_med": 290.124
+      },
+      "B": {
+        "programs": 128,
+        "max_rel_l2": 0.00046575102434030997,
+        "worst": "program-96.anep",
+        "wall_ns": 4518843767,
+        "call_us_med": 292.915
+      }
+    },
+    "blk3-gate-A": {
+      "order": [
+        "A",
+        "B"
+      ],
+      "ratio_A_over_B": 1.057,
+      "A": {
+        "programs": 64,
+        "max_rel_l2": 0.0004601618439564732,
+        "worst": "program-49.anep",
+        "wall_ns": 2155788675,
+        "call_us_med": 285.539
+      },
+      "B": {
+        "programs": 64,
+        "max_rel_l2": 0.0004601618439564732,
+        "worst": "program-49.anep",
+        "wall_ns": 2039132809,
+        "call_us_med": 280.874
+      }
+    },
+    "blk3-gate-B": {
+      "order": [
+        "B",
+        "A"
+      ],
+      "ratio_A_over_B": 0.986,
+      "A": {
+        "programs": 64,
+        "max_rel_l2": 0.0004648600215384287,
+        "worst": "program-9.anep",
+        "wall_ns": 2073739465,
+        "call_us_med": 287.249
+      },
+      "B": {
+        "programs": 64,
+        "max_rel_l2": 0.0004648600215384287,
+        "worst": "program-9.anep",
+        "wall_ns": 2102579026,
+        "call_us_med": 324.206
+      }
+    },
+    "blk3-up-A": {
+      "order": [
+        "A",
+        "B"
+      ],
+      "ratio_A_over_B": 1.026,
+      "A": {
+        "programs": 64,
+        "max_rel_l2": 0.0004682020424851226,
+        "worst": "program-55.anep",
+        "wall_ns": 2108787712,
+        "call_us_med": 283.29
+      },
+      "B": {
+        "programs": 64,
+        "max_rel_l2": 0.0004682020424851226,
+        "worst": "program-55.anep",
+        "wall_ns": 2055596812,
+        "call_us_med": 285.706
+      }
+    },
+    "blk3-up-B": {
+      "order": [
+        "B",
+        "A"
+      ],
+      "ratio_A_over_B": 1.022,
+      "A": {
+        "programs": 64,
+        "max_rel_l2": 0.00047670522773844167,
+        "worst": "program-59.anep",
+        "wall_ns": 2090362880,
+        "call_us_med": 285.664
+      },
+      "B": {
+        "programs": 64,
+        "max_rel_l2": 0.00047670522773844167,
+        "worst": "program-59.anep",
+        "wall_ns": 2045671365,
+        "call_us_med": 476.622
+      }
+    }
+  },
+  "totals": {
+    "A_ns": 50166409710,
+    "B_ns": 49830774929,
+    "A_s": 50.166,
+    "B_s": 49.831,
+    "speedup_B_over_A": 1.007
+  },
+  "ratios": [
+    1.107,
+    0.983,
+    0.946,
+    1.038,
+    0.999,
+    0.926,
+    1.035,
+    1.034,
+    0.943,
+    1.026,
+    1.074,
+    1.021,
+    0.982,
+    1.008,
+    0.991,
+    0.938,
+    1.057,
+    0.986,
+    1.026,
+    1.022
+  ],
+  "boot_id": "1f8691df-f825-45a8-924c-e46876139925",
+  "ts": "2026-12-10T09:21:18Z"
+}
