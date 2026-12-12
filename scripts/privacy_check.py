@@ -2,14 +2,19 @@
 """privacy-check: fail-closed per-commit private-content guard (v5).
 
 Generic patterns only; site inventory via optional untracked
-.private-patterns (never published). Scans EVERY commit in range
+.private-patterns (never published). Reviewed-content allowlist via
+tracked .privacy-allow (exact "<blob-sha> <path>" pins; content scan
+only — messages and filenames are never exempted). Scans EVERY commit in range
 (merges via -m, root via --root): added lines, new filenames, commit
-message. Single rev = full history; hook tag pushes exclude remote-tracking history.
+message. Single rev = full history (conservative). Pushes scan only
+commits not already reachable from a remote-tracking ref, so published
+history — including main commits a rebase replays past — is not
+re-blocked.
 
 Usage:
   privacy_check.py <base>..<head>     scan introduced commits
-  privacy_check.py <head>             scan full history (new refs)
-  privacy_check.py <head> --not --remotes  scan commits new to remote-tracking refs
+  privacy_check.py <head>             scan full history
+  privacy_check.py --not-remotes <sha> scan commits not on any remote
   privacy_check.py --hook             pre-push hook mode (reads stdin)
   privacy_check.py --staged           pre-commit mode (scan staged added lines)
 
@@ -59,6 +64,30 @@ def compile_patterns(repo):
     return [re.compile(p, re.IGNORECASE) for p in pats]
 
 
+def compile_allows(repo):
+    """(blob_sha, path) pairs exempt from the blob-content scan.
+
+    Tracked .privacy-allow pins reviewed content the generic patterns
+    flag on synthetic fixture data (e.g. a PII scanner's own unit-test
+    literals). Lines: "<40-hex-sha> <path>", "#" comments. A pin is
+    exact: any edit to the file makes a new blob and blocks again
+    until re-pinned, so the exemption cannot silently cover new
+    content. Message and filename scans are never exempted.
+    """
+    allows = set()
+    site = os.path.join(repo, ".privacy-allow")
+    if os.path.isfile(site):
+        with open(site, "rb") as f:
+            for line in f.read().splitlines():
+                line = line.strip()
+                if not line or line.startswith(b"#"):
+                    continue
+                sha, _, path = line.partition(b" ")
+                if sha and path:
+                    allows.add((sha.lower(), path.strip()))
+    return allows
+
+
 def scan(content, label, regexes, hits):
     for rx in regexes:
         n = len(rx.findall(content))
@@ -73,7 +102,7 @@ def changed_new_blobs(repo, c):
     --no-renames forces renames to A+D pairs; -z keeps raw paths intact
     (spaces/newlines preserved); --root -m covers root and merge commits."""
     raw = run(["git", "-C", repo, "diff-tree", "--root", "-m", "-r",
-               "--no-renames", "--no-commit-id", "--raw", "-z", c])
+               "--no-renames", "--no-commit-id", "--name-status", "-z", c])
     recs = raw.split(b"\0")
     out = []
     i = 0
@@ -85,8 +114,6 @@ def changed_new_blobs(repo, c):
             continue
         fields = meta.split(b" ")
         status = (fields[4] if len(fields) >= 5 else meta)[:1]
-        if len(fields) >= 5 and fields[1] == b"160000":
-            continue  # gitlink (nested worktree/submodule pointer): no blob to scan
         if status in (b"A", b"M", b"T"):
             out.append((path, None, c))
     return out
@@ -126,19 +153,18 @@ def main():
             local_ref, local_sha, remote_ref, remote_sha = parts
             if local_sha == ZERO:
                 continue  # deletion
-            exclusions = ["--not", "--remotes"] if remote_ref.startswith("refs/tags/") else []
-            if exclusions or remote_sha == ZERO:
-                ranges = [local_sha]  # new branches still scan full history
-            else:
-                ranges = ["%s..%s" % (remote_sha, local_sha)]
-            for rng in ranges:
-                p = subprocess.run([sys.executable, os.path.abspath(__file__),
-                                    rng] + exclusions,
-                                   env={**os.environ,
-                                        "PRIVACY_REPO": toplevel},
-                                   stdout=subprocess.DEVNULL)
-                if p.returncode != 0:
-                    blocked = True
+            # Scan only commits on no remote-tracking ref. A
+            # remote_sha..local_sha range would re-scan published main
+            # commits after a rebase (the old remote head is no ancestor
+            # of the rewritten branch) and re-block their blobs.
+            cmd = [sys.executable, os.path.abspath(__file__),
+                   "--not-remotes", local_sha]
+            p = subprocess.run(cmd,
+                               env={**os.environ,
+                                    "PRIVACY_REPO": toplevel},
+                               stdout=subprocess.DEVNULL)
+            if p.returncode != 0:
+                blocked = True
         sys.exit(1 if blocked else 0)
 
     repo = os.environ.get("PRIVACY_REPO")
@@ -146,9 +172,20 @@ def main():
         die("PRIVACY_REPO not set (fail-closed)")
     if not os.path.isdir(repo):
         die("PRIVACY_REPO '%s' is not a directory" % repo)
+    if args[0] == "--not-remotes":
+        if len(args) != 2:
+            die("usage: --not-remotes <sha>")
+        repo = os.environ.get("PRIVACY_REPO")
+        if not repo:
+            die("PRIVACY_REPO not set (fail-closed)")
+        sha = args[1]
+        if subprocess.run(["git", "-C", repo, "rev-parse", "-q", "--verify", sha],
+                          stdout=subprocess.DEVNULL).returncode != 0:
+            die("bad rev: %s" % sha)
+        commits = run(["git", "-C", repo, "rev-list", sha, "--not", "--remotes"]).decode().split()
+        finish(repo, commits, "not-remotes %s" % sha[:9])
+        return
     rng = args[0]
-    if args[1:] not in ([], ["--not", "--remotes"]):
-        die("unsupported revision arguments")
     base_part, sep, head_part = rng.partition("..")
     if sep:
         if not base_part or not head_part:
@@ -169,7 +206,13 @@ def main():
         sys.stderr.write("privacy-check DEBUG: repo=%s range=%s patterns=%d site=%s\n" % (
             repo, rng, len(regexes),
             os.path.isfile(os.path.join(repo, os.environ.get("PRIVACY_PATTERNS_NAME", ".private-patterns")))))
-    commits = run(["git", "-C", repo, "rev-list", rng] + args[1:]).decode().split()
+    commits = run(["git", "-C", repo, "rev-list", rng]).decode().split()
+    finish(repo, commits, rng)
+
+
+def finish(repo, commits, label):
+    regexes = compile_patterns(repo)
+    allows = compile_allows(repo)
     hits = []
     for c in commits:
         msg = run(["git", "-C", repo, "log", "-1", "--format=%B", c])
@@ -179,13 +222,15 @@ def main():
             if newsha is None:
                 newsha = run(["git", "-C", repo, "rev-parse",
                               cc + ":" + path.decode("utf-8", "surrogateescape")]).strip()
+            if (newsha.lower(), path) in allows:
+                continue
             body = run(["git", "-C", repo, "cat-file", "blob",
                         newsha.decode("ascii")])
             scan(body, "blob %s" % path.decode("utf-8", "replace")[:60],
                  regexes, hits)
     if hits:
         sys.exit(1)
-    print("privacy-check: clean (%s)" % rng)
+    print("privacy-check: clean (%s)" % label)
 
 
 if __name__ == "__main__":
