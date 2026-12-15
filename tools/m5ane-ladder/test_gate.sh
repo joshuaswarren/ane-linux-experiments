@@ -45,5 +45,19 @@ expect STOP "neither form present" \
 
 expect STOP "empty dmesg" ""
 
+expect PROCEED "lazy boot: node ready, firmware starts on the first request" \
+"H17 ANE: accel node ready; firmware starts on the first request"
+
+expect PROCEED "lazy boot, first bring-up succeeded" \
+"H17 ANE: accel node ready; firmware starts on the first request
+H17 ANE: first bring-up for a request: 0"
+
+expect STOP "lazy boot, first bring-up failed" \
+"H17 ANE: accel node ready; firmware starts on the first request
+H17 ANE: first bring-up for a request: -71"
+
+expect PROCEED "lazy resume: parked until the next request" \
+"H17 ANE: resume ok: parked until the next request"
+
 echo "== $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

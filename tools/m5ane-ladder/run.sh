@@ -18,13 +18,14 @@ echo "${BAD:-none}"
 echo "== nodes"
 ls -l /dev/accel 2>&1
 cat /sys/class/accel/accel*/device/firmware_stage 2>&1
-# The gate accepts either ready form: the cold-boot handoff line, or the
-# sleep-resume state ("resume ok: firmware ready" plus the accel node
-# "node reopened" line; they may land on separate dmesg lines). The predicate
-# lives in gate.sh and is shared with the tests.
+# The gate accepts the cold-boot handoff line, the sleep-resume state
+# ("resume ok: firmware ready" plus the accel node "node reopened" line; they
+# may land on separate dmesg lines), or a lazy kernel's ready line (firmware
+# starts on the first request), and stops on a failed first bring-up. The
+# predicate lives in gate.sh and is shared with the tests.
 . "$(dirname "$0")/gate.sh"
 if ! gate_check "$D" >/dev/null; then
-  echo "STOP: ANE not up (neither the cold-boot ready line nor the resume-ready state present). Not running selftest."
+  echo "STOP: ANE not up (no cold-boot, resume or first-request ready line, or a failed first bring-up). Not running selftest."
   echo "log: $OUT"
   exit 3
 fi
