@@ -39,12 +39,16 @@ sel() {
 	echo "rc=$?"
 	sudo -n dmesg | tail -n +$((N + 1)) | grep -E "H17|H16 fwlog|apple-dart|SError|Oops|BUG:" | tail -n 200
 }
-setp() { [ -n "$PARAMS" ] && echo "$2" | sudo -n tee "$PARAMS/$1" >/dev/null; }
+. "$(dirname "$0")/params.sh"
+# A rung runs only under the mapping its name claims; a knob this kernel cannot set makes its rung n/a.
 setp exec_dva_bias 0
-setp exec_map_rw 0
-sel "inputs read-only (program 1)"
-sel "inputs read-only (program 2)"
-setp exec_map_rw 1
-sel "inputs writable (diagnostic)"
-setp exec_map_rw 0
+if setp exec_map_rw 0; then MAP="inputs read-only"; else MAP="driver default mapping"; fi
+sel "$MAP (program 1)"
+sel "$MAP (program 2)"
+if setp exec_map_rw 1; then
+	sel "inputs writable (diagnostic)"
+	setp exec_map_rw 0
+else
+	echo "== add-128 selftest inputs writable (diagnostic): n/a (exec_map_rw not settable on this kernel)"
+fi
 echo "log: $OUT"
