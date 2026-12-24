@@ -1,0 +1,36 @@
+STARTUP_OK clips=2620 spawn_s=0.686 retain_s=0.491 handle=0000000100000000 duration_aware=True mask_mode=outmask
+PROGRESS 1/2620 id=1089-134686-0000 audio=10.44s wall=459.7ms (mel=28.8 ane=261.7 tdt=159.8) cum_wer=0.00% cum_rtfx=22.70x
+PROGRESS 2/2620 id=1089-134686-0001 audio=3.27s wall=345.7ms (mel=2.9 ane=280.3 tdt=53.0) cum_wer=0.00% cum_rtfx=17.02x
+PROGRESS 3/2620 id=1089-134686-0002 audio=6.62s wall=374.9ms (mel=4.7 ane=261.8 tdt=99.5) cum_wer=0.00% cum_rtfx=17.23x
+PROGRESS 4/2620 id=1089-134686-0003 audio=2.68s wall=326.2ms (mel=1.8 ane=271.9 tdt=43.9) cum_wer=0.00% cum_rtfx=15.28x
+PROGRESS 5/2620 id=1089-134686-0004 audio=5.22s wall=379.8ms (mel=2.9 ane=277.1 tdt=89.0) cum_wer=0.00% cum_rtfx=14.97x
+PROGRESS 100/2620 id=1188-133604-0035 audio=2.92s wall=307.5ms (mel=1.8 ane=261.0 tdt=35.4) cum_wer=1.78% cum_rtfx=21.81x
+PROGRESS 200/2620 id=1221-135767-0012 audio=13.88s wall=454.3ms (mel=6.4 ane=264.0 tdt=171.8) cum_wer=2.42% cum_rtfx=21.74x
+PROGRESS 300/2620 id=1320-122617-0007 audio=18.52s wall=604.3ms (mel=7.2 ane=263.3 tdt=322.9) cum_wer=2.08% cum_rtfx=21.16x
+PROGRESS 400/2620 id=1580-141084-0011 audio=5.00s wall=375.6ms (mel=3.8 ane=274.2 tdt=85.7) cum_wer=1.93% cum_rtfx=19.75x
+PROGRESS 500/2620 id=1995-1837-0018 audio=12.82s wall=479.4ms (mel=8.7 ane=260.2 tdt=199.0) cum_wer=2.13% cum_rtfx=18.93x
+PROGRESS 600/2620 id=2300-131720-0027 audio=8.62s wall=394.6ms (mel=6.6 ane=261.4 tdt=114.0) cum_wer=2.33% cum_rtfx=19.27x
+PROGRESS 700/2620 id=237-134500-0040 audio=4.03s wall=352.5ms (mel=2.3 ane=261.1 tdt=79.6) cum_wer=2.21% cum_rtfx=18.91x
+PROGRESS 800/2620 id=2830-3980-0002 audio=2.02s wall=307.6ms (mel=1.8 ane=260.8 tdt=33.4) cum_wer=2.21% cum_rtfx=18.57x
+PROGRESS 900/2620 id=2961-961-0002 audio=19.99s wall=634.7ms (mel=8.4 ane=273.1 tdt=341.9) cum_wer=2.16% cum_rtfx=18.52x
+PROGRESS 1000/2620 id=3575-170457-0029 audio=6.05s wall=365.5ms (mel=3.2 ane=261.1 tdt=90.2) cum_wer=2.11% cum_rtfx=18.73x
+PROGRESS 1100/2620 id=4077-13754-0003 audio=5.68s wall=351.2ms (mel=3.1 ane=260.8 tdt=75.5) cum_wer=2.12% cum_rtfx=19.27x
+PROGRESS 1200/2620 id=4446-2275-0024 audio=2.40s wall=315.3ms (mel=1.7 ane=261.1 tdt=42.4) cum_wer=2.09% cum_rtfx=18.94x
+PROGRESS 1300/2620 id=4970-29093-0018 audio=9.71s wall=700.1ms (mel=18.4 ane=302.0 tdt=369.0) cum_wer=2.08% cum_rtfx=18.36x
+PROGRESS 1400/2620 id=4992-41806-0011 audio=7.84s wall=422.8ms (mel=5.6 ane=280.1 tdt=124.4) cum_wer=2.17% cum_rtfx=17.95x
+PROGRESS 1500/2620 id=5142-33396-0037 audio=3.58s wall=348.7ms (mel=3.0 ane=259.6 tdt=74.4) cum_wer=2.20% cum_rtfx=17.91x
+PROGRESS 1600/2620 id=5639-40744-0035 audio=17.52s wall=746.7ms (mel=14.9 ane=301.6 tdt=415.5) cum_wer=2.25% cum_rtfx=17.93x
+PROGRESS 1700/2620 id=61-70968-0018 audio=2.40s wall=305.2ms (mel=1.9 ane=260.0 tdt=31.6) cum_wer=2.20% cum_rtfx=17.88x
+PROGRESS 1800/2620 id=672-122797-0014 audio=2.56s wall=308.7ms (mel=2.0 ane=260.5 tdt=34.5) cum_wer=2.26% cum_rtfx=17.70x
+PROGRESS 1900/2620 id=6829-68769-0039 audio=4.04s wall=341.2ms (mel=3.3 ane=260.2 tdt=66.1) cum_wer=2.28% cum_rtfx=17.59x
+PROGRESS 2000/2620 id=6930-76324-0027 audio=8.27s wall=759.1ms (mel=6.7 ane=312.0 tdt=424.9) cum_wer=2.28% cum_rtfx=17.51x
+PROGRESS 2100/2620 id=7127-75946-0011 audio=3.17s wall=315.5ms (mel=2.7 ane=260.9 tdt=40.2) cum_wer=2.25% cum_rtfx=17.58x
+PROGRESS 2200/2620 id=7176-92135-0012 audio=16.40s wall=521.1ms (mel=7.2 ane=263.5 tdt=238.1) cum_wer=2.25% cum_rtfx=17.59x
+PROGRESS 2300/2620 id=8224-274384-0001 audio=20.33s wall=501.4ms (mel=14.7 ane=264.8 tdt=209.8) cum_wer=2.28% cum_rtfx=17.88x
+PROGRESS 2400/2620 id=8455-210777-0043 audio=3.15s wall=317.3ms (mel=2.1 ane=261.0 tdt=42.3) cum_wer=2.23% cum_rtfx=18.09x
+PROGRESS 2500/2620 id=8463-294828-0037 audio=5.37s wall=518.5ms (mel=2.7 ane=272.1 tdt=233.7) cum_wer=2.26% cum_rtfx=18.03x
+PROGRESS 2600/2620 id=908-31957-0005 audio=4.49s wall=368.0ms (mel=2.7 ane=288.3 tdt=60.2) cum_wer=2.39% cum_rtfx=18.10x
+PROGRESS 2620/2620 id=908-31957-0025 audio=20.56s wall=463.9ms (mel=8.9 ane=260.9 tdt=182.2) cum_wer=2.39% cum_rtfx=18.13x
+WORKER_CLOSE rc=0 stderr=WORKER_DONE calls=2629 retain_ms=491.44 free_rc=0 exit_rc=0
+SUMMARY_JSON {"ane_p50_ms": 260.995, "audio_seconds": 19452.480625, "chunks_total": 2629, "corpus_cer": 0.009270693823595915, "corpus_wer": 0.02388447980093125, "empty_transcripts": 0, "files": 2620, "fluidaudio_upper_median_rtfx": 15.22663776901005, "fluidaudio_upper_median_wer": 0.0, "mean_per_file_cer": 0.011887988287383099, "mean_per_file_wer": 0.03003548964961788, "median_per_file_cer": 0.0, "median_per_file_rtfx": 15.225459718491482, "median_per_file_wer": 0.0, "nan_chunks": 0, "overall_rtfx": 18.131945164658482, "p50_wall_ms": 375.80265599990526, "p95_wall_ms": 600.3110879998985, "processing_seconds": 1072.8292220360015, "ref_words_total": 53047, "stage_seconds": {"ane_ioctl_s": 704.011282, "ane_ipc_wall_s": 734.800218, "mel_cpu_s": 12.70565, "tdt_cpu_s": 324.678392}, "word_errors_total": 1267}
+DONE rc=0
